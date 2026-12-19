@@ -530,3 +530,72 @@ it('preserves an explicit deny and never accumulates page-specific hashes in its
 	);
 	expect(options.CSP['style-src']).toEqual(['self']);
 });
+
+describe('CSP delivery boundaries', () => {
+	it('keeps HTTP-only policy out of generated HTML', async () => {
+		const processor = new CSPProcessor({
+			baseDirectives: {
+				CSP: { 'frame-ancestors': 'none', sandbox: true, 'report-to': 'csp' },
+				ReportOnly: { 'default-src': 'none' },
+				ReportingEndpoints: { csp: 'https://example.org/reports' },
+			},
+		});
+		const result = await processor.processHTML('<html><head></head></html>');
+		expect(result.html).not.toMatch(/sandbox|frame-ancestors|report-to|example.org/);
+		expect(result.headers).toMatchObject({
+			'Reporting-Endpoints': 'csp="https://example.org/reports"',
+			'Content-Security-Policy-Report-Only': "default-src 'none';",
+		});
+		expect(result.builder.getHeaders()['Content-Security-Policy']).toContain(
+			"frame-ancestors 'none'",
+		);
+	});
+	it('rejects HTTP-only requests without header output', () => {
+		for (const base of [
+			{ CSP: { sandbox: true } },
+			{ CSP: { 'frame-ancestors': 'none' } },
+			{ ReportOnly: { 'default-src': 'self' } },
+			{ ReportingEndpoints: { a: 'https://example.org' } },
+		] as const) {
+			expect(() => new CSPProcessor({ generateHeaders: false, baseDirectives: base })).toThrow(
+				/HTTP headers/,
+			);
+		}
+	});
+	it.each(['http-equiv', 'Content', 'HTTP-EQUIV', 'a b'])('rejects %s overrides', (key) => {
+		expect(() => new CSPProcessor({ metaTagOptions: { attributes: { [key]: 'bad' } } })).toThrow(
+			/attribute/,
+		);
+	});
+});
+
+it.each([
+	'inline-speculation-rules',
+	'wasm-unsafe-eval',
+	'strict-dynamic',
+	'report-sample',
+] as const)(
+	'preserves a script-only %s default with and without inline styles',
+	async (keyword) => {
+		const processor = new CSPProcessor({
+			enableNonces: false,
+			baseDirectives: { CSP: { 'default-src': keyword } },
+		});
+		for (const style of ['', '<style>body{color:red}</style>']) {
+			const result = await processor.processHTML('<html><head>' + style + '</head></html>');
+			const policy = result.headers['Content-Security-Policy'];
+			expect(policy).toContain("default-src '" + keyword + "';");
+			expect(policy).toContain("script-src '" + keyword + "';");
+			if (style) expect(policy).toMatch(/style-src 'sha256-[^']+';/);
+			else expect(policy).not.toContain('style-src');
+		}
+	},
+);
+
+it('rejects flat restrictions alongside header fields at the processor boundary', () => {
+	const baseDirectives = {
+		'default-src': 'none',
+		ReportingEndpoints: { csp: 'https://example.org/report' },
+	};
+	expect(() => new CSPProcessor({ baseDirectives })).toThrow(/Unknown policy field default-src/);
+});

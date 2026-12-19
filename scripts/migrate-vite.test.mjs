@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { migrate } from './migrate-vite.mjs';
+const config = "import csp from 'vite-plugin-csp'; const plugins=[csp(";
+const options = "{onDev:'skip',hashEnabled:{'style-src-attr':false,'script-src-attr':false}}";
+test('preserve explicit policies, arity and hash defaults', () => {
+	const result = migrate(config + "{'script-src':'self','style-src':'self'}," + options + ')]');
+	assert.match(result, /@csp-plugins\/unplugin\/vite/);
+	assert.match(result, /"hashAlgorithm": "sha384"/);
+	assert.match(result, /"script-src": "self"/);
+	assert.match(
+		migrate(
+			config +
+				options.slice(0, -1) +
+				",policy:{'script-src':'self','style-src':'self'},inject:false})]",
+		),
+		/"injectMetaTag": false/,
+	);
+});
+test('never silently convert ambiguous legacy calls', () => {
+	assert.throws(() => migrate("const csp=require('vite-plugin-csp');csp()"), /Keep v1/);
+	for (const args of [
+		'',
+		'{}',
+		'{},{}',
+		'policy,{}',
+		'{},' + options,
+		'[],{}',
+		'{processFn:"nginx"}',
+		'{enabled:false}',
+		'{injectReporting:true}',
+		'{sendReportsTo:[]}',
+		'{mapHtmlFiles:{}}',
+		'{}, {policy:{}}',
+		'{bad:true}',
+		'{policy:{},onDev:"skip"}',
+	]) {
+		assert.throws(() => migrate(config + args + ')]'), /Keep v1/);
+	}
+});
+
+test('never drops an explicit empty list during migration', () => {
+	assert.throws(
+		() =>
+			migrate(
+				config +
+					"{'script-src':'self','style-src':'self','default-src':'*','img-src':[]}," +
+					options +
+					')]',
+			),
+		/Empty directive/,
+	);
+});

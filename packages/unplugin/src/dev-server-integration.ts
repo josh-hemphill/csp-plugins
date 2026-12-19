@@ -16,7 +16,7 @@ export class DevServerIntegration {
 
 		const cspOptions = options.cspProcessorOptions ?? {};
 
-		this.cspProcessor = new CoreCSPProcessor(cspOptions);
+		this.cspProcessor = new CoreCSPProcessor({ ...cspOptions, generateHeaders: false });
 	}
 
 	/**
@@ -40,8 +40,7 @@ export class DevServerIntegration {
 			}
 			return html;
 		} catch (error) {
-			console.warn(`Failed to process HTML for CSP at ${url}:`, error);
-			return html; // Return original HTML on error
+			throw new Error(`Failed to process HTML for CSP at ${url}`, { cause: error });
 		}
 	}
 

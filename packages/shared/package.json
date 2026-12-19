@@ -1,13 +1,23 @@
 {
 	"name": "@csp-plugins/shared",
-	"version": "0.1.0",
-	"private": true,
+	"version": "2.0.0",
+	"description": "Static CSP manifest and asset helpers",
+	"homepage": "https://github.com/josh-hemphill/csp-plugins/tree/main/packages/shared#readme",
+	"bugs": {
+		"url": "https://github.com/josh-hemphill/csp-plugins/issues"
+	},
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/josh-hemphill/csp-plugins.git",
+		"directory": "packages/shared"
+	},
 	"files": [
 		"dist"
 	],
 	"type": "module",
-	"main": "dist/index.mjs",
-	"types": "dist/index.d.mts",
+	"main": "./dist/index.mjs",
+	"types": "./dist/index.d.mts",
 	"exports": {
 		".": {
 			"types": "./dist/index.d.mts",
@@ -29,6 +39,9 @@
 			"types": "./dist/post-build-detector.d.mts",
 			"import": "./dist/post-build-detector.mjs"
 		}
+	},
+	"publishConfig": {
+		"access": "public"
 	},
 	"scripts": {
 		"build": "obuild",

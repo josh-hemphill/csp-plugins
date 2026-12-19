@@ -1,3 +1,7 @@
+## 2.0.0 candidate
+
+Carries forward the standalone [1.2.0 migration work](https://github.com/josh-hemphill/csp-typed-directives/pull/18), including separate report-only serialization and script keywords.
+
 ## [1.1.9](https://github.com/josh-hemphill/csp-typed-directives/compare/v1.1.8...v1.1.9) (2021-10-10)
 
 

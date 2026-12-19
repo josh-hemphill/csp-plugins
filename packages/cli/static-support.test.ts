@@ -601,3 +601,106 @@ it('rejects stale authored local stylesheet integrity without touching the autho
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+it('keeps endpoints out of HTML and refuses to lose report-only headers', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'csp-http-only-'));
+	try {
+		const file = join(root, 'index.html');
+		const original = '<html><head></head></html>';
+		await writeFile(file, original);
+		const policy = join(root, 'policy.json');
+		await writeFile(
+			policy,
+			JSON.stringify({
+				CSP: { 'frame-ancestors': 'none' },
+				ReportOnly: { 'report-to': 'csp' },
+				ReportingEndpoints: { csp: 'https://example.org/reports' },
+			}),
+		);
+		const args = [cli, root, '--csp-policy-file', policy];
+		const bad = spawnSync(process.execPath, [...args, '--no-headers'], { encoding: 'utf8' });
+		expect(bad.status).not.toBe(0);
+		expect(bad.stderr).toContain('HTTP headers');
+		expect(await readFile(file, 'utf8')).toBe(original);
+		const ok = spawnSync(process.execPath, args, { encoding: 'utf8' });
+		expect(ok.status, ok.stderr).toBe(0);
+		expect(await readFile(file, 'utf8')).not.toMatch(/frame-ancestors|report-to|example.org/);
+		expect(JSON.parse(await readFile(join(root, 'csp-headers.json'), 'utf8'))).toMatchObject({
+			'Reporting-Endpoints': 'csp="https://example.org/reports"',
+			'Content-Security-Policy-Report-Only': 'report-to csp;',
+		});
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+it('rejects mixed or unknown policy fields before output and retains wrapped restrictions', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'csp-policy-wrapper-'));
+	try {
+		const file = join(root, 'index.html'),
+			policy = join(root, 'policy.json'),
+			headers = join(root, 'csp-headers.json');
+		const html = '<html><head></head></html>';
+		await writeFile(file, html);
+		const run = async (input: unknown) => {
+			await writeFile(policy, JSON.stringify(input));
+			return spawnSync(process.execPath, [cli, root, '--csp-policy-file', policy], {
+				encoding: 'utf8',
+			});
+		};
+		const CSP = { 'default-src': 'none' };
+		const ReportingEndpoints = { csp: 'https://example.org/report' };
+		for (const bad of [
+			{ ...CSP, ReportingEndpoints },
+			{ CSP, unknown: true },
+			{ CSP, ReportOnly: [] },
+			{ CSP, ReportingEndpoints: null },
+		]) {
+			const result = await run(bad);
+			expect(result.status).not.toBe(0);
+			expect(result.stderr).toContain('policy field');
+			expect(await readFile(file, 'utf8')).toBe(html);
+			await expect(readFile(headers)).rejects.toMatchObject({ code: 'ENOENT' });
+		}
+		const ok = await run({ CSP, ReportingEndpoints });
+		expect(ok.status, ok.stderr).toBe(0);
+		const output = JSON.parse(await readFile(headers, 'utf8'));
+		expect(output['Content-Security-Policy']).toContain("default-src 'none';");
+		expect(output['Reporting-Endpoints']).toBe('csp="https://example.org/report"');
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+it('validates directives and HTTP delivery even in a directory without HTML', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'csp-empty-'));
+	try {
+		const policy = join(root, 'policy.json');
+		for (const [input, expected] of [
+			[{ 'report-uri': 'invalid' }, 'report-uri'],
+			[{ 'frame-ancestors': 'none' }, 'HTTP headers'],
+			[{ ReportOnly: { 'report-uri': 'bad' } }, 'report-uri'],
+		] as const) {
+			await writeFile(policy, JSON.stringify(input));
+			const result = spawnSync(
+				process.execPath,
+				[cli, root, '--csp-policy-file', policy, '--no-headers'],
+				{ encoding: 'utf8' },
+			);
+			expect(result.status).not.toBe(0);
+			expect(result.stderr).toContain(expected);
+			await expect(readFile(join(root, 'csp-headers.json'))).rejects.toMatchObject({
+				code: 'ENOENT',
+			});
+		}
+		await writeFile(policy, JSON.stringify({ 'default-src': 'none' }));
+		const ok = spawnSync(
+			process.execPath,
+			[cli, root, '--csp-policy-file', policy, '--no-headers'],
+			{ encoding: 'utf8' },
+		);
+		expect(ok.status, ok.stderr).toBe(0);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});

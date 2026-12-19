@@ -53,7 +53,7 @@ export type HostNameScheme = `${string}.${string}` | `localhost`;
  * Complete host source combining protocol, hostname, and port.
  * @see {@link https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy#sources}
  */
-export type HostSource = `${HostProtocolSchemes}${HostNameScheme}${PortScheme}`;
+export type HostSource = '*' | `${HostProtocolSchemes}${HostNameScheme}${PortScheme}`;
 
 /**
  * Valid hash algorithms for CSP crypto sources.
@@ -109,7 +109,6 @@ export type UriPath = `${HttpDelineators}${string}`;
 export const baseSources = [
 	'self',
 	'unsafe-eval',
-	'wasm-unsafe-eval',
 	'unsafe-hashes',
 	'unsafe-inline',
 	'none',
@@ -199,11 +198,24 @@ export type ReferrerHeaderOptions = (typeof referrerHeaderOptions)[number];
  * @see {@link https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/frame-src MDN Content-Security-Policy/frame-src}
  * @see {@link https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/worker-src MDN Content-Security-Policy/worker-src}
  */
+export const scriptKeywords = ['inline-speculation-rules'] as const;
+export const wasmKeywords = ['wasm-unsafe-eval'] as const;
+export type ScriptSource =
+	| ActionSource
+	| (typeof scriptKeywords)[number]
+	| (typeof wasmKeywords)[number];
+export type ScriptElementSource = Source | (typeof scriptKeywords)[number];
+export type FencedFrameSource = Exclude<NavigationSource, 'none'>;
+export type ReportingEndpointName = string;
+export type ReportingEndpoints = Readonly<Record<ReportingEndpointName, string>>;
+
 export interface ChildDirectives {
 	/** Controls resources loaded by child frames and workers. */
 	'child-src'?: Sources;
 	/** Controls resources loaded by frames. */
 	'frame-src'?: Sources;
+	/** Experimental and pending removal. Never enabled implicitly. */
+	'fenced-frame-src'?: 'none' | FencedFrameSource | FencedFrameSource[];
 	/** Controls resources loaded by workers. */
 	'worker-src'?: Sources;
 }
@@ -216,11 +228,13 @@ export interface SourceDirectives {
 	/** Controls resources loaded via fetch, XHR, WebSocket, or EventSource. */
 	'connect-src'?: Sources;
 	/** Fallback for other fetch directives. */
-	'default-src'?: ActionSource | ActionSource[];
+	'default-src'?: ScriptSource | ScriptSource[];
 	/** Controls resources loaded via @font-face. */
 	'font-src'?: Sources;
 	/** Controls resources loaded by frames. */
 	'frame-src'?: Sources;
+	/** Experimental and pending removal. Never enabled implicitly. */
+	'fenced-frame-src'?: 'none' | FencedFrameSource | FencedFrameSource[];
 	/** Controls resources loaded via img, srcset, and image(). */
 	'img-src'?: Sources;
 	/** Controls manifest resources. */
@@ -232,9 +246,9 @@ export interface SourceDirectives {
 	/** Controls resources that can be prefetched or prerendered. */
 	'prefetch-src'?: Sources;
 	/** Controls script resources. */
-	'script-src'?: ActionSource | ActionSource[];
+	'script-src'?: ScriptSource | ScriptSource[];
 	/** Controls script elements. */
-	'script-src-elem'?: Sources;
+	'script-src-elem'?: ScriptElementSource | ScriptElementSource[];
 	/** Controls inline script event handlers. */
 	'script-src-attr'?: Sources;
 	/** Controls stylesheet resources. */
@@ -304,7 +318,7 @@ export type SandboxOption = (typeof sandboxDirectives)[number];
  * Plugin source MIME type format.
  * @see {@link https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/plugin-types MDN Content-Security-Policy/plugin-types}
  */
-export type PluginSource = `${string}/${string}` | 'none';
+export type PluginSource = `${string}/${string}`;
 
 /**
  * Document-level directives.
@@ -327,7 +341,7 @@ export interface DocumentDirectives {
 	/**
 	 * Enables a sandbox for the requested resource similar to the <iframe> sandbox attribute.
 	 */
-	sandbox?: SandboxOption;
+	sandbox?: boolean | SandboxOption | SandboxOption[];
 }
 
 /**
@@ -378,7 +392,7 @@ export interface ReportingDirectives {
 	/** @deprecated */
 	'report-uri'?: UriPath;
 	/** @experimental */
-	'report-to'?: ReportTo['group'];
+	'report-to'?: ReportingEndpointName;
 }
 
 /**
@@ -405,7 +419,10 @@ export const trustedTypesPolicy = ['none', 'allow-duplicates', '*'] as const;
  * Trusted types policy type.
  * @see {@link https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/trusted-types MDN Content-Security-Policy/trusted-types}
  */
-export type TrustedTypesPolicy = (typeof trustedTypesPolicy)[number] | string;
+export type TrustedTypesPolicy =
+	| (typeof trustedTypesPolicy)[number]
+	| string
+	| { readonly policyName: 'none' | 'allow-duplicates' };
 
 /**
  * SRI policy values.
@@ -464,7 +481,10 @@ export interface OtherDirectives {
 }
 
 export const directiveValuesByCategory = {
+	scriptKeywords,
+	wasmKeywords,
 	hostSource: [
+		'*',
 		{
 			displayName: 'Hostname/URL Source',
 			consumes: {
@@ -538,7 +558,6 @@ export const directiveValuesByCategory = {
 			}): PluginSource =>
 				`${args['MIME Category']}/${args['MIME Implementation']}` as PluginSource,
 		},
-		'none',
 	],
 	navigationSource: ['self', 'none'],
 	sandboxDirectives,
@@ -548,7 +567,16 @@ export const directiveMap: Readonly<
 	Record<keyof Directives, Readonly<(keyof typeof directiveValuesByCategory)[]>>
 > = {
 	'child-src': ['hostSource', 'schemeSource', 'cryptoSource', 'baseSources'],
-	'default-src': ['hostSource', 'schemeSource', 'cryptoSource', 'baseSources', 'actionSource'],
+	'default-src': [
+		'scriptKeywords',
+		'wasmKeywords',
+		'hostSource',
+		'schemeSource',
+		'cryptoSource',
+		'baseSources',
+		'actionSource',
+	],
+	'fenced-frame-src': ['hostSource', 'schemeSource', 'navigationSource'],
 	'frame-src': ['hostSource', 'schemeSource', 'cryptoSource', 'baseSources'],
 	'worker-src': ['hostSource', 'schemeSource', 'cryptoSource', 'baseSources'],
 	'connect-src': ['hostSource', 'schemeSource', 'cryptoSource', 'baseSources'],
@@ -558,8 +586,22 @@ export const directiveMap: Readonly<
 	'media-src': ['hostSource', 'schemeSource', 'cryptoSource', 'baseSources'],
 	'object-src': ['hostSource', 'schemeSource', 'cryptoSource', 'baseSources'],
 	'prefetch-src': ['hostSource', 'schemeSource', 'cryptoSource', 'baseSources'],
-	'script-src': ['hostSource', 'schemeSource', 'cryptoSource', 'baseSources', 'actionSource'],
-	'script-src-elem': ['hostSource', 'schemeSource', 'cryptoSource', 'baseSources'],
+	'script-src': [
+		'scriptKeywords',
+		'wasmKeywords',
+		'hostSource',
+		'schemeSource',
+		'cryptoSource',
+		'baseSources',
+		'actionSource',
+	],
+	'script-src-elem': [
+		'scriptKeywords',
+		'hostSource',
+		'schemeSource',
+		'cryptoSource',
+		'baseSources',
+	],
 	'script-src-attr': ['hostSource', 'schemeSource', 'cryptoSource', 'baseSources'],
 	'style-src': ['hostSource', 'schemeSource', 'cryptoSource', 'baseSources'],
 	'style-src-elem': ['hostSource', 'schemeSource', 'cryptoSource', 'baseSources'],
@@ -595,6 +637,7 @@ export type Directives = ChildDirectives &
  * Report-to configuration for CSP violation reporting.
  * @see {@link https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/report-to MDN Content-Security-Policy/report-to}
  */
+/** @deprecated Use ReportingEndpoints for new configurations. */
 export interface ReportTo {
 	/** The name of the endpoint group to use for reporting. */
 	group: string;

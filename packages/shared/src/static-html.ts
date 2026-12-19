@@ -187,7 +187,7 @@ export async function processStaticHtml(
 	};
 	const reference = processor.getDocumentBase(document);
 	if (preserve) {
-		if (rejectPreservedPolicy) {
+		if (rejectPreservedPolicy || Object.keys(options.baseDirectives?.CSP ?? {}).length > 0) {
 			throw new Error(
 				`An existing CSP meta policy conflicts with configured policy options for ${pagePath}. Explicitly replace the existing policy or omit the additional policy.`,
 			);

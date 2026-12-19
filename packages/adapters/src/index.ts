@@ -311,11 +311,17 @@ export function mergeStaticHeaders(
 				);
 			}
 		}
-		const auxiliary: Array<{ path: string; name: 'referrer-policy' | 'report-to' }> = [];
+		const auxiliary: Array<{
+			path: string;
+			name: 'referrer-policy' | 'report-to' | 'reporting-endpoints';
+		}> = [];
 		for (const line of prefix) {
 			if (line.trim() && !line.startsWith('#') && !/^\s/.test(line)) path = line.trim();
-			const name = /^\s*(referrer-policy|report-to)\s*:/i.exec(line)?.[1].toLowerCase();
-			if (name === 'referrer-policy' || name === 'report-to') auxiliary.push({ path, name });
+			const name = /^\s*(referrer-policy|report-to|reporting-endpoints)\s*:/i
+				.exec(line)?.[1]
+				.toLowerCase();
+			if (name === 'referrer-policy' || name === 'report-to' || name === 'reporting-endpoints')
+				auxiliary.push({ path, name });
 		}
 		const output = [...rules]
 			.map(([source, value]) => {
@@ -327,19 +333,17 @@ export function mergeStaticHeaders(
 						!/^\/[\w.%/-]*$/.test(source),
 				);
 				const hasReferrerPolicy = overlaps.some((item) => item.name === 'referrer-policy');
-				const hasReporting = overlaps.some((item) => item.name === 'report-to');
+
 				if (
 					hasReferrerPolicy &&
 					effective['Referrer-Policy'] === 'strict-origin-when-cross-origin'
 				)
 					delete effective['Referrer-Policy'];
-				if (
-					(hasReferrerPolicy && effective['Referrer-Policy']) ||
-					(hasReporting && effective['Report-To'])
-				) {
-					throw new Error(
-						'An existing Referrer-Policy or Report-To header conflicts with the requested policy',
-					);
+				for (const name of ['Referrer-Policy', 'Report-To', 'Reporting-Endpoints'] as const) {
+					if (effective[name] && overlaps.some((item) => item.name === name.toLowerCase()))
+						throw new Error(
+							'An existing ' + name + ' header conflicts with the requested policy',
+						);
 				}
 				return [
 					source,

@@ -42,11 +42,13 @@ async function publicAssets(
 export default function cspVitePlugin(options: CspPluginOptions = {}): Plugin {
 	const settings = new CommonAssetTracker('vite', options).getOptions();
 	const devOptions = { ...settings.cspProcessorOptions, ...settings.devCspProcessorOptions };
-	const devProcessor = new CSPProcessor({
-		...devOptions,
-		developmentMode: true,
-		enableNonces: false,
-	});
+	const createDevProcessor = () =>
+		new CSPProcessor({
+			...devOptions,
+			generateHeaders: false,
+			developmentMode: true,
+			enableNonces: false,
+		});
 	let config: ResolvedConfig;
 	const verification = new Map<string, Map<string, string | Uint8Array>>();
 
@@ -60,12 +62,18 @@ export default function cspVitePlugin(options: CspPluginOptions = {}): Plugin {
 			order: 'post',
 			async handler(html, context) {
 				if (!context.server || !settings.devServer || !settings.generateCsp) return html;
+				const devProcessor = createDevProcessor();
 				const document = devProcessor.parseHTML(html);
 				if (
 					devOptions.metaTagOptions?.replaceExisting !== true &&
 					devProcessor.getMetaPoliciesToPreserve(document, 'vite').length > 0
-				)
+				) {
+					if (Object.keys(devOptions.baseDirectives?.CSP ?? {}).length)
+						throw new Error(
+							'An existing CSP meta policy conflicts with configured development policy',
+						);
 					return html;
+				}
 				return (await devProcessor.processDOM(document)).html ?? html;
 			},
 		},
@@ -88,6 +96,16 @@ export default function cspVitePlugin(options: CspPluginOptions = {}): Plugin {
 				if (settings.generateCsp && this.environment.config.consumer === 'client') {
 					for (const file of files) {
 						if (file.type !== 'asset' || !HTML_EXT.test(file.fileName)) continue;
+						if (
+							!isWrite &&
+							settings.cspProcessorOptions.generateHeaders !== false &&
+							typeof settings.emitHeadersFile === 'string' &&
+							isAbsolute(settings.emitHeadersFile)
+						) {
+							this.error(
+								'Use a relative emitHeadersFile for in-memory Vite builds (build.write: false) so the bundle includes CSP headers.',
+							);
+						}
 						const path = staticHtmlPath(file.fileName, base);
 						const html =
 							typeof file.source === 'string'
@@ -96,7 +114,12 @@ export default function cspVitePlugin(options: CspPluginOptions = {}): Plugin {
 						const result = await processStaticHtml(
 							html,
 							path,
-							settings.cspProcessorOptions,
+							{
+								...settings.cspProcessorOptions,
+								generateHeaders:
+									settings.emitHeadersFile !== false &&
+									settings.cspProcessorOptions.generateHeaders !== false,
+							},
 							async (assetPath) => {
 								const asset = assets.get(assetPath);
 								const copied = publicFiles.get(assetPath);

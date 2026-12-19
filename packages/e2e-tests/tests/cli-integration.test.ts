@@ -208,7 +208,7 @@ describe('cLI Integration Tests', () => {
 
 			// Add many assets to simulate large manifest
 			for (let i = 0; i < 100; i++) {
-				largeManifest[`asset-${i}`] = [`https://example.com/asset-${i}.js`];
+				largeManifest['script-src'].push(`https://example.com/asset-${i}.js`);
 			}
 
 			const largeManifestPath = join(isolatedDir, 'large-manifest.json');
