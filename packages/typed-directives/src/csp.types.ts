@@ -318,7 +318,7 @@ export type SandboxOption = (typeof sandboxDirectives)[number];
  * Plugin source MIME type format.
  * @see {@link https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/plugin-types MDN Content-Security-Policy/plugin-types}
  */
-export type PluginSource = `${string}/${string}` | 'none';
+export type PluginSource = `${string}/${string}`;
 
 /**
  * Document-level directives.
@@ -558,7 +558,6 @@ export const directiveValuesByCategory = {
 			}): PluginSource =>
 				`${args['MIME Category']}/${args['MIME Implementation']}` as PluginSource,
 		},
-		'none',
 	],
 	navigationSource: ['self', 'none'],
 	sandboxDirectives,

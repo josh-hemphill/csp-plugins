@@ -19,7 +19,7 @@ const policy = new CspDirectives(
 const headers = policy.getHeaders();
 ```
 
-Send nonempty headers on the response. Use `getMetaPolicy()` only for the enforcing subset supported by HTML. Report-only mode, reporting, sandbox and frame ancestors require HTTP delivery. A CLI policy file can provide `CSP`, `ReportOnly`, `ReportingEndpoints`, legacy `ReportTo` and `ReferrerHeader`. Never declare the same endpoint name in both formats.
+Send nonempty headers on the response. Use `getMetaPolicy()` only for the enforcing subset supported by HTML. Report-only mode, reporting, sandbox and frame ancestors require HTTP delivery. A CLI policy file can provide `CSP`, `ReportOnly`, `ReportingEndpoints`, legacy `ReportTo` and `ReferrerHeader`. Put all enforcing directives inside `CSP` whenever a header option is present. Mixed flat and wrapped directives fail before output. Never declare the same endpoint name in both formats.
 
 Use bare tokens such as `self` in the API. The CLI accepts legacy quoted source keywords. Unlike 1.1.10, 1.2.0 already serializes report-only values independently and supports inline speculation rules and WebAssembly keywords. Both behaviors carry forward. Explicit fenced frame policies are experimental, use HTTPS and check browser support. Browsers may remove this feature. The fallback chain runs through frame, child and default sources.
 

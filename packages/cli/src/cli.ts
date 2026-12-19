@@ -30,7 +30,7 @@ import {
 } from '@csp-plugins/adapters';
 import { SimpleFilesystemCache } from '@csp-plugins/basic-fscache';
 import type { CSPProcessorOptions } from '@csp-plugins/core';
-import { CSPProcessor, deepMerge, generateHash } from '@csp-plugins/core';
+import { CSPProcessor, deepMerge, generateHash, validatePolicyEnvelope } from '@csp-plugins/core';
 import { processStaticHtml, staticHeaders, staticHtmlPath } from '@csp-plugins/shared';
 import { CommonAssetTracker } from '@csp-plugins/shared/asset-tracker';
 import { ManifestWriter } from '@csp-plugins/shared/manifest-writer';
@@ -240,9 +240,7 @@ export class CliProcessor {
 			'ReferrerHeader' in policy
 				? policy
 				: { CSP: policy };
-		if ('CSP' in base && (!base.CSP || Array.isArray(base.CSP) || typeof base.CSP !== 'object')) {
-			throw new Error(`Expected CSP directives in ${file}`);
-		}
+		validatePolicyEnvelope(base);
 		// Normalize only legacy quoted source keywords at the file boundary.
 		for (const directives of [base.CSP, 'ReportOnly' in base ? base.ReportOnly : undefined]) {
 			if (!directives || typeof directives !== 'object') continue;

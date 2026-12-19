@@ -132,3 +132,14 @@ it('rejects malformed deprecated directive values', () => {
 		expect(() => new CspDirectives(bad as DirectivesObj).getHeaders()).toThrow(/Invalid value/);
 	}
 });
+
+it('documents only MIME types for plugin-types', () => {
+	expect(DirectiveMap.get('plugin-types')?.values).not.toContain('none');
+	expect(
+		new CspDirectives({ 'plugin-types': 'application/pdf' }).getHeaders()[
+			'Content-Security-Policy'
+		],
+	).toBe('plugin-types application/pdf;');
+	// @ts-expect-error Plugin types require a MIME type
+	expect(() => new CspDirectives({ 'plugin-types': 'none' }).getHeaders()).toThrow();
+});

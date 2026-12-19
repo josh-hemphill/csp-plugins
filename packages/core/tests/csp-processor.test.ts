@@ -591,3 +591,11 @@ it.each([
 		}
 	},
 );
+
+it('rejects flat restrictions alongside header fields at the processor boundary', () => {
+	const baseDirectives = {
+		'default-src': 'none',
+		ReportingEndpoints: { csp: 'https://example.org/report' },
+	};
+	expect(() => new CSPProcessor({ baseDirectives })).toThrow(/Unknown policy field default-src/);
+});

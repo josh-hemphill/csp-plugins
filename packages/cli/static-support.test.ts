@@ -633,3 +633,41 @@ it('keeps endpoints out of HTML and refuses to lose report-only headers', async 
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+it('rejects mixed or unknown policy fields before output and retains wrapped restrictions', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'csp-policy-wrapper-'));
+	try {
+		const file = join(root, 'index.html'),
+			policy = join(root, 'policy.json'),
+			headers = join(root, 'csp-headers.json');
+		const html = '<html><head></head></html>';
+		await writeFile(file, html);
+		const run = async (input: unknown) => {
+			await writeFile(policy, JSON.stringify(input));
+			return spawnSync(process.execPath, [cli, root, '--csp-policy-file', policy], {
+				encoding: 'utf8',
+			});
+		};
+		const CSP = { 'default-src': 'none' };
+		const ReportingEndpoints = { csp: 'https://example.org/report' };
+		for (const bad of [
+			{ ...CSP, ReportingEndpoints },
+			{ CSP, unknown: true },
+			{ CSP, ReportOnly: [] },
+			{ CSP, ReportingEndpoints: null },
+		]) {
+			const result = await run(bad);
+			expect(result.status).not.toBe(0);
+			expect(result.stderr).toContain('policy field');
+			expect(await readFile(file, 'utf8')).toBe(html);
+			await expect(readFile(headers)).rejects.toMatchObject({ code: 'ENOENT' });
+		}
+		const ok = await run({ CSP, ReportingEndpoints });
+		expect(ok.status, ok.stderr).toBe(0);
+		const output = JSON.parse(await readFile(headers, 'utf8'));
+		expect(output['Content-Security-Policy']).toContain("default-src 'none';");
+		expect(output['Reporting-Endpoints']).toBe('csp="https://example.org/report"');
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});

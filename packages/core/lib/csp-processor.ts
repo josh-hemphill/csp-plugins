@@ -409,6 +409,7 @@ export class CSPProcessor {
 		)
 			throw new Error('Duplicate CSP meta attribute');
 		const base = this.options.baseDirectives;
+		validatePolicyEnvelope(base);
 		const builder = this.createPolicyBuilder();
 		const headers = builder.getHeaders();
 		if (!this.options.generateHeaders) {
@@ -1252,5 +1253,28 @@ export class CSPProcessor {
 				}
 			}
 		}
+	}
+}
+
+/** Reject mixed flat directives and header options before destructuring drops unknown fields. */
+export function validatePolicyEnvelope(base: object): void {
+	const record = (v: unknown) => v !== null && typeof v === 'object' && !Array.isArray(v);
+	if (!record(base)) throw new TypeError('Expected a policy object');
+	for (const [key, value] of Object.entries(base)) {
+		if (!['CSP', 'ReportOnly', 'ReportTo', 'ReferrerHeader', 'ReportingEndpoints'].includes(key))
+			throw new TypeError(
+				'Unknown policy field ' +
+					key +
+					'. Put enforcing directives under CSP when using header options.',
+			);
+		if (value === undefined || (key === 'ReportOnly' && value === false)) continue;
+		if (
+			key === 'ReferrerHeader'
+				? typeof value !== 'string' || !value
+				: key === 'ReportTo'
+					? !(record(value) || Array.isArray(value))
+					: !record(value)
+		)
+			throw new TypeError('Invalid policy field ' + key);
 	}
 }
