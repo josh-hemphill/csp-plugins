@@ -568,3 +568,26 @@ describe('CSP delivery boundaries', () => {
 		);
 	});
 });
+
+it.each([
+	'inline-speculation-rules',
+	'wasm-unsafe-eval',
+	'strict-dynamic',
+	'report-sample',
+] as const)(
+	'preserves a script-only %s default with and without inline styles',
+	async (keyword) => {
+		const processor = new CSPProcessor({
+			enableNonces: false,
+			baseDirectives: { CSP: { 'default-src': keyword } },
+		});
+		for (const style of ['', '<style>body{color:red}</style>']) {
+			const result = await processor.processHTML('<html><head>' + style + '</head></html>');
+			const policy = result.headers['Content-Security-Policy'];
+			expect(policy).toContain("default-src '" + keyword + "';");
+			expect(policy).toContain("script-src '" + keyword + "';");
+			if (style) expect(policy).toMatch(/style-src 'sha256-[^']+';/);
+			else expect(policy).not.toContain('style-src');
+		}
+	},
+);

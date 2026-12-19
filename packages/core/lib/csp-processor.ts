@@ -947,7 +947,7 @@ export class CSPProcessor {
 			cspBuilder.CSP['script-src'] ?? cspBuilder.CSP['default-src'] ?? [STRICT_FETCH_DEFAULT],
 			scriptSrc,
 		);
-		cspBuilder.CSP['style-src'] = appendSources(
+		const stylePolicy = appendSources(
 			cspBuilder.CSP['style-src'] ??
 				(cspBuilder.CSP['default-src'] === undefined
 					? [STRICT_FETCH_DEFAULT]
@@ -960,6 +960,8 @@ export class CSPProcessor {
 						)),
 			styleSrc,
 		);
+		// Script-only fallback keywords do not create an authored empty style policy.
+		if (stylePolicy.length) cspBuilder.CSP['style-src'] = stylePolicy;
 		if (imgSrc.length > 0) {
 			cspBuilder.CSP['img-src'] = appendSources(
 				cspBuilder.CSP['img-src'] as Sources | undefined,
