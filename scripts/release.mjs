@@ -100,7 +100,10 @@ export function preflight(plan, approval, action, now = Date.now()) {
 	assert.equal(approval.environment, 'npm-release');
 	assert.equal(approval.repository, 'josh-hemphill/csp-plugins');
 	assert.equal(approval.workflow, 'release.yml');
-	assert(approval.reviewer && approval.owner && approval.owner !== approval.reviewer);
+	// GitHub enforces manual approval by the sole environment reviewer.
+	const [maintainer] = approval.repository.split('/');
+	assert.equal(approval.owner, maintainer, 'Expected repository owner');
+	assert.equal(approval.reviewer, maintainer, 'Expected npm-release reviewer');
 	const issued = Date.parse(approval.checkedAt);
 	assert(issued <= now && now - issued < 3600000, 'Refresh permission evidence');
 	assert.deepEqual(

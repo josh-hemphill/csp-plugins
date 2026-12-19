@@ -28,9 +28,9 @@ Read back all tags, integrity and default installs for each name. Bind trust imm
 
 ## Authorization record
 
-Protect main and the npm-release environment with required independent reviewers. Restrict the environment to main. In each package's [trusted publisher settings](https://docs.npmjs.com/trusted-publishers/) verify the repository, release.yml, environment, active binding and both direct publishing and tag management. Stage-only access fails even with tag rights. Record dated redacted evidence. No tokens in the repository, logs or approval record.
+Protect main. Restrict npm-release to main and require manual approval by josh-hemphill. Allow self-review and keep administrator bypass disabled. In each package's [trusted publisher settings](https://docs.npmjs.com/trusted-publishers/) verify the repository, release.yml, environment, active binding and both direct publishing and tag management. Stage-only access fails even with tag rights. Record dated redacted evidence. No tokens in the repository, logs or approval record.
 
-For each protected dispatch supply the environment variable RELEASE_APPROVAL as reviewed JSON. The example deliberately cannot authorize a run. Replace each example value and include exactly one entry per approved package. Use validated true only after confirming the binding. A new binding requires the actual creation time. Approval expires after one hour. A maintainer and a different reviewer must recheck settings for the current SHA and digests. The script validates attestations supplied by people. It cannot read private npm settings or detect later changes until npm responds. Cancel the job immediately if evidence changes.
+For each protected dispatch supply the environment variable RELEASE_APPROVAL as reviewed JSON. The example deliberately cannot authorize a run. Replace each example value and include exactly one entry per approved package. Use validated true only after confirming the binding. A new binding requires the actual creation time. Approval expires after one hour. Recheck settings for the current SHA and digests before approving your own dispatch. Use your GitHub login in both owner and reviewer. GitHub enforces the manual approval. The script checks the recorded login against the repository owner. It cannot read private npm settings or detect later changes until npm responds. Cancel the job immediately if evidence changes.
 
 ```json
 {
@@ -39,8 +39,8 @@ For each protected dispatch supply the environment variable RELEASE_APPROVAL as 
   "runId": "GitHub run ID as a string",
   "runAttempt": "GitHub run attempt as a string",
   "sha": "full candidate SHA",
-  "owner": "maintainer",
-  "reviewer": "second reviewer",
+  "owner": "josh-hemphill",
+  "reviewer": "josh-hemphill",
   "checkedAt": "ISO timestamp",
   "repository": "josh-hemphill/csp-plugins",
   "workflow": "release.yml",
@@ -72,7 +72,7 @@ Freeze downstream releases and obtain separate recovery approval. Use recover fo
 
 ## First release rehearsal
 
-The owner confirmed control of the npm scope. Check npm membership and 2FA again before release. GitHub must have an independent reviewer available for the protected environment. A sole maintainer cannot approve their own deployment with self-review prevention enabled. Arrange this before starting the two-day window.
+The owner confirmed control of the npm scope. Check npm membership and 2FA again before release. Before starting the two-day window, confirm that the sole maintainer can approve deployments in npm-release. If maintainership changes, update the environment reviewers and release checks together.
 
 Use the verify dispatch on main with the bridge disabled. It uploads separate reviewed-packages and bootstrap-candidate artifacts without publish permissions. The latter contains seven public-ready 2.0.0-rc.1 archives and bootstrap.json. From a clean Linux checkout with GNU tar and the tools listed above, reproduce both sets locally.
 
@@ -88,7 +88,7 @@ node scripts/bootstrap.mjs prepare "$stable" "$candidate"
 sha256sum "$candidate/bootstrap.json"
 ```
 
-Preparation repacks the audited stable files with prerelease manifest versions and exact internal pins. Compiled code stays identical, including the core user agent version. All seven dry runs and isolated npm and pnpm installs must pass before the manifest is written. Compare the SHA and archive digests with the verify artifact and keep the independently reviewed manifest digest outside the artifact directory. Never run the publishing step from CI.
+Preparation repacks the audited stable files with prerelease manifest versions and exact internal pins. Compiled code stays identical, including the core user agent version. All seven dry runs and isolated npm and pnpm installs must pass before the manifest is written. Compare the SHA and archive digests with the verify artifact and keep the reviewed manifest digest outside the artifact directory. Never run the publishing step from CI.
 
 ### Separately authorized first publication
 

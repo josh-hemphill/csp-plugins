@@ -160,7 +160,7 @@ export function checkSession(env, tty, npmVersion, actual, approved) {
 	assert(!env.NODE_AUTH_TOKEN && !env.NPM_TOKEN, 'Use interactive login');
 	assert.equal(env.APPROVE_TYPED_BRIDGE ?? 'no', 'no', 'Scoped names only');
 	assert.equal(npmVersion, '11.21.0', 'Use reviewed npm version');
-	assert.equal(actual, approved, 'Supply the independently reviewed manifest digest');
+	assert.equal(actual, approved, 'Supply the reviewed manifest digest');
 }
 
 async function publish(dir, sha, approved) {
