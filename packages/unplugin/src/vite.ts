@@ -67,8 +67,13 @@ export default function cspVitePlugin(options: CspPluginOptions = {}): Plugin {
 				if (
 					devOptions.metaTagOptions?.replaceExisting !== true &&
 					devProcessor.getMetaPoliciesToPreserve(document, 'vite').length > 0
-				)
+				) {
+					if (Object.keys(devOptions.baseDirectives?.CSP ?? {}).length)
+						throw new Error(
+							'An existing CSP meta policy conflicts with configured development policy',
+						);
 					return html;
+				}
 				return (await devProcessor.processDOM(document)).html ?? html;
 			},
 		},

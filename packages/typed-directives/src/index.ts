@@ -109,9 +109,14 @@ function token(name: DirectiveName, value: string): string {
 		case 'trusted-types':
 			if (!/^[a-zA-Z0-9#=_/@.%*-]+$/.test(value)) throw invalid();
 			return value === 'allow-duplicates' || value === 'none' ? "'" + value + "'" : value;
+		case 'referrer':
+			if (!referrerHeaderOptions.some((item) => item === value)) throw invalid();
+			return value;
+		case 'plugin-types':
+			if (!/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(value)) throw invalid();
+			return value;
 		case 'report-to':
 		case 'report-uri':
-		case 'referrer':
 			return value;
 	}
 	if (value === 'wasm-unsafe-eval' && !directiveMap[name].includes('wasmKeywords'))
@@ -161,6 +166,8 @@ function serialize(policy: Directives, meta = false): string {
 			!directiveMap[name].includes('primitiveSourceBool')
 		)
 			throw new Error('Invalid boolean for ' + name);
+		if (directiveMap[name].includes('primitiveSourceBool') && typeof value !== 'boolean')
+			throw new TypeError('Expected boolean for ' + name);
 		if (value === false) continue;
 		if (value === true) {
 			result.push(name + ';');
@@ -168,12 +175,29 @@ function serialize(policy: Directives, meta = false): string {
 		}
 		const values = Array.isArray(value) ? value : [value];
 		if (!values.length) {
-			if (name === 'sandbox') throw new Error('Use true for flagless sandbox');
-			continue;
+			throw new Error('Empty directive list for ' + name + ' requires explicit policy');
 		}
 		if (values.length > 1 && values.some((v) => v === 'none'))
 			throw new Error('none must stand alone in ' + name);
-		result.push(name + ' ' + values.map((v) => token(name, v)).join(' ') + ';');
+		result.push(
+			name +
+				' ' +
+				values
+					.map((v) => {
+						if (
+							name === 'trusted-types' &&
+							v &&
+							typeof v === 'object' &&
+							'policyName' in v &&
+							Object.keys(v).length === 1 &&
+							(v.policyName === 'none' || v.policyName === 'allow-duplicates')
+						)
+							return v.policyName;
+						return token(name, v as string);
+					})
+					.join(' ') +
+				';',
+		);
 	}
 	return result.join(' ');
 }

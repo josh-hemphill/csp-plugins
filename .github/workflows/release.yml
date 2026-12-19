@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Verify only, publish next, or promote existing verified versions
+        description: Verify only, publish next, promote verified versions, or recover latest
         type: choice
-        options: [verify, next, promote]
+        options: [verify, next, promote, recover]
         default: verify
       typed-bridge:
         description: Include the existing csp-typed-directives name
@@ -75,7 +75,10 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build:all
           node scripts/legacy-smoke.mjs
+          node scripts/http-smoke.mjs
+          node scripts/speculation-smoke.mjs
           node scripts/release.mjs pack "$RUNNER_TEMP/artifacts"
+          if [ "$APPROVE_TYPED_BRIDGE" = no ]; then node scripts/pack-failure-smoke.mjs "$RUNNER_TEMP/artifacts"; fi
           node scripts/consumer-smoke.mjs "$RUNNER_TEMP/artifacts"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:

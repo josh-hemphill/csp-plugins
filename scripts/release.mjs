@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -88,7 +89,7 @@ export function audit(dir, names) {
 }
 
 export function preflight(plan, approval, action, now = Date.now()) {
-	assert(['next', 'promote'].includes(action));
+	assert(['next', 'promote', 'recover'].includes(action));
 	assert.equal(approval.action, action);
 	assert.equal(approval.sha, plan.sha);
 	assert.equal(approval.environment, 'npm-release');
@@ -103,11 +104,9 @@ export function preflight(plan, approval, action, now = Date.now()) {
 	);
 	for (const p of plan.packages) {
 		const grant = approval.packages[p.name];
+		assert(grant.integrity === p.integrity, 'Digest mismatch ' + p.name);
 		assert(
-			grant.integrity === p.integrity &&
-				grant.evidence &&
-				grant.directPublish === true &&
-				grant.distTag === true,
+			grant.evidence && grant.directPublish === true && grant.distTag === true,
 			'Missing direct publish or tag permission for ' + p.name,
 		);
 		assert(
@@ -121,6 +120,13 @@ export function preflight(plan, approval, action, now = Date.now()) {
 			'Bootstrap required ' + p.name,
 		);
 		assert.equal(grant.previousTags.latest, grant.previousLatest);
+		if (action === 'recover' && p.name === approval.target) {
+			assert(grant.restoreIntegrity && grant.restoreApproved === true, 'Unapproved restoration');
+			assert(
+				grant.previousLatest !== p.version &&
+					/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/i.test(grant.previousLatest),
+			);
+		}
 		if (action === 'promote') {
 			assert.equal(grant.smokePassed, true);
 			assert.equal(grant.provenanceSha, plan.sha);
@@ -136,8 +142,74 @@ async function metadata(name) {
 	assert(response.ok, 'Missing registry baseline ' + name);
 	return response.json();
 }
-export async function release(plan, approval, action, read, write, pause = delay) {
+
+// A protected dispatch advances exactly one name. Verify both installation paths
+// independently before requesting a fresh approval for the next dependency.
+export function confirmRegistry(p, state, execute = execFileSync) {
+	for (const [spec, want] of [
+		[p.name + '@' + p.version, p.version],
+		[p.name, state['dist-tags'].latest],
+	]) {
+		const cwd = mkdtempSync(join(tmpdir(), 'registry-receipt-'));
+		try {
+			const npm = (args) =>
+				execute(
+					'npm',
+					[...args, '--registry', registry, '--prefer-online', '--ignore-scripts'],
+					{
+						cwd,
+						encoding: 'utf8',
+						timeout: 120000,
+						env: { PATH: process.env.PATH, HOME: cwd },
+					},
+				);
+			const observed = JSON.parse(
+				npm(['view', p.name + '@' + want, 'dist-tags', 'dist.integrity', 'version', '--json']),
+			);
+			assert.deepEqual(observed['dist-tags'], state['dist-tags']);
+			assert.equal(observed.version, want);
+			const integrity = state.versions[want].dist.integrity;
+			assert(integrity);
+			assert.equal(observed['dist.integrity'], integrity);
+			writeFileSync(join(cwd, 'package.json'), '{"private":true}');
+			npm(['install', '--no-audit', '--no-fund', '--package-lock', spec]);
+			const entry = JSON.parse(readFileSync(join(cwd, 'package-lock.json'), 'utf8')).packages[
+				'node_modules/' + p.name
+			];
+			assert.equal(entry.version, want);
+			assert.equal(entry.integrity, integrity);
+		} finally {
+			rmSync(cwd, { recursive: true, force: true });
+		}
+	}
+}
+export async function release(plan, approval, action, read, write, pause = delay, checkpoint) {
 	preflight(plan, approval, action);
+	if (action === 'recover') {
+		const p = plan.packages.find((item) => item.name === approval.target);
+		assert(p && checkpoint, 'Recovery requires target and readback');
+		const grant = approval.packages[p.name];
+		const restore = { ...p, version: grant.previousLatest, integrity: grant.restoreIntegrity };
+		const check = (data) => {
+			const tags = data['dist-tags'];
+			assert.deepEqual(tags, { ...grant.previousTags, latest: tags.latest });
+			assert.equal(data.versions[restore.version]?.dist.integrity, restore.integrity);
+			assert.equal(data.versions[p.version]?.dist.integrity, p.integrity);
+			assert([p.version, restore.version].includes(tags.latest), 'Unexpected current default');
+			return tags.latest === restore.version;
+		};
+		const before = await read(p.name);
+		if (check(before)) return checkpoint(restore, before);
+		preflight(plan, approval, action);
+		await write(p, action, restore.version);
+		const until = Date.now() + 300000;
+		for (;;) {
+			const state = await read(p.name);
+			if (check(state)) return checkpoint(restore, state);
+			assert(Date.now() < until, 'Recovery timeout');
+			await pause(5000);
+		}
+	}
 	function verify(p, data, complete) {
 		const tags = data['dist-tags'];
 		const old = approval.packages[p.name].previousLatest;
@@ -162,7 +234,20 @@ export async function release(plan, approval, action, read, write, pause = delay
 	for (const p of plan.packages) verify(p, await read(p.name), false);
 	for (const p of plan.packages) {
 		const data = await read(p.name);
-		if (verify(p, data, false)) continue;
+		if (verify(p, data, false)) {
+			if (checkpoint) {
+				await checkpoint(p, data);
+				if (p.name === approval.target) return;
+				assert.equal(
+					approval.packages[p.name].receiptVerified,
+					true,
+					'Review preceding receipt before continuing',
+				);
+			}
+			continue;
+		}
+		if (checkpoint)
+			assert.equal(p.name, approval.target, 'Approve only the next pending package');
 		assert(
 			action !== 'next' || !data.versions[p.version],
 			'Existing immutable version needs reconciliation',
@@ -174,6 +259,7 @@ export async function release(plan, approval, action, read, write, pause = delay
 			const state = await read(p.name);
 			if (verify(p, state, false)) {
 				verify(p, state, true);
+				if (checkpoint) return checkpoint(p, state);
 				break;
 			}
 			assert(Date.now() < until, 'Readback timeout ' + p.name);
@@ -232,23 +318,32 @@ async function main() {
 	assert(process.env.GITHUB_RUN_ID && process.env.GITHUB_RUN_ATTEMPT);
 	assert.equal(approval.runId, process.env.GITHUB_RUN_ID);
 	assert.equal(approval.runAttempt, process.env.GITHUB_RUN_ATTEMPT);
-	await release(plan, approval, action, metadata, (p, mode) => {
-		const file = join(dir, p.file);
-		assert.equal(integrity(file), p.integrity);
-		npm(
-			mode === 'next'
-				? [
-						'publish',
-						file,
-						'--ignore-scripts',
-						'--provenance',
-						'--access',
-						'public',
-						'--tag',
-						'next',
-					]
-				: ['dist-tag', 'add', p.name + '@' + p.version, 'latest'],
-		);
-	});
+	assert(names.includes(approval.target));
+	await release(
+		plan,
+		approval,
+		action,
+		metadata,
+		(p, mode, restoreVersion) => {
+			const file = join(dir, p.file);
+			assert.equal(integrity(file), p.integrity);
+			npm(
+				mode === 'next'
+					? [
+							'publish',
+							file,
+							'--ignore-scripts',
+							'--provenance',
+							'--access',
+							'public',
+							'--tag',
+							'next',
+						]
+					: ['dist-tag', 'add', p.name + '@' + (restoreVersion ?? p.version), 'latest'],
+			);
+		},
+		delay,
+		confirmRegistry,
+	);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

@@ -419,7 +419,10 @@ export const trustedTypesPolicy = ['none', 'allow-duplicates', '*'] as const;
  * Trusted types policy type.
  * @see {@link https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/trusted-types MDN Content-Security-Policy/trusted-types}
  */
-export type TrustedTypesPolicy = (typeof trustedTypesPolicy)[number] | string;
+export type TrustedTypesPolicy =
+	| (typeof trustedTypesPolicy)[number]
+	| string
+	| { readonly policyName: 'none' | 'allow-duplicates' };
 
 /**
  * SRI policy values.

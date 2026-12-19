@@ -216,3 +216,19 @@ it('rejects a header-only policy when Vite would discard the headers', async () 
 	).rejects.toThrow(/HTTP headers/);
 	await expect(readFile(join(root, 'dist/index.html'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
+
+it('rejects authored policy conflicts during development', async () => {
+	const plugin = cspVitePlugin({
+		devServer: true,
+		cspProcessorOptions: { baseDirectives: { CSP: { 'object-src': 'none' } } },
+	});
+	const hook = plugin.transformIndexHtml as {
+		handler: (html: string, ctx: { server: object }) => Promise<string>;
+	};
+	await expect(
+		hook.handler(
+			`<html><head><meta http-equiv="Content-Security-Policy" content="default-src *"></head></html>`,
+			{ server: {} },
+		),
+	).rejects.toThrow(/conflicts/);
+});

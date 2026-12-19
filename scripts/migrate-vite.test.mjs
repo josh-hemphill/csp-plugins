@@ -29,6 +29,8 @@ test('never silently convert ambiguous legacy calls', () => {
 		'[],{}',
 		'{processFn:"nginx"}',
 		'{enabled:false}',
+		'{injectReporting:true}',
+		'{sendReportsTo:[]}',
 		'{mapHtmlFiles:{}}',
 		'{}, {policy:{}}',
 		'{bad:true}',
@@ -36,4 +38,17 @@ test('never silently convert ambiguous legacy calls', () => {
 	]) {
 		assert.throws(() => migrate(config + args + ')]'), /Keep v1/);
 	}
+});
+
+test('never drops an explicit empty list during migration', () => {
+	assert.throws(
+		() =>
+			migrate(
+				config +
+					"{'script-src':'self','style-src':'self','default-src':'*','img-src':[]}," +
+					options +
+					')]',
+			),
+		/Empty directive/,
+	);
 });

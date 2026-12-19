@@ -102,3 +102,33 @@ it.each([
 ])('rejects tokens outside their categories %o', (input) => {
 	expect(() => new CspDirectives(input as DirectivesObj).getHeaders()).toThrow(/Invalid value/);
 });
+
+it('never drops an explicit empty restriction or accepts string flags', () => {
+	const policy = { 'default-src': '*', 'img-src': [] } as const;
+	for (const invalid of [
+		policy,
+		{ 'upgrade-insecure-requests': 'false' },
+		{ 'block-all-mixed-content': ['true'] },
+	]) {
+		const bad = invalid as unknown as DirectivesObj;
+		expect(() => new CspDirectives(bad).getHeaders()).toThrow();
+		expect(() => new CspDirectives({}, [], bad).getHeaders()).toThrow();
+	}
+});
+it('represents literal Trusted Types names separately from keywords', () => {
+	expect(
+		new CspDirectives({
+			'trusted-types': [
+				{ policyName: 'none' },
+				{ policyName: 'allow-duplicates' },
+				'allow-duplicates',
+			],
+		}).getHeaders()['Content-Security-Policy'],
+	).toBe("trusted-types none allow-duplicates 'allow-duplicates';");
+});
+
+it('rejects malformed deprecated directive values', () => {
+	for (const bad of [{ referrer: 'invalid' }, { 'plugin-types': 'not-a-media-type' }]) {
+		expect(() => new CspDirectives(bad as DirectivesObj).getHeaders()).toThrow(/Invalid value/);
+	}
+});

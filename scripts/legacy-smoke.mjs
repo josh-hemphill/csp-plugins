@@ -128,6 +128,7 @@ export default {plugins:[csp({'img-src':'*','script-src':'self','style-src':'sel
  assert.equal(typeof require('vite-plugin-csp').ViteCspPlugin,'function');
  const policy=${JSON.stringify(policy)};
  const headers=new CspDirectives(policy).getHeaders();
+ assert.match(new CspDirectives({'default-src':'*','img-src':[]}).getHeaders()['Content-Security-Policy'],/img-src;/);
  assert.deepEqual(new (require('csp-typed-directives').CspDirectives)(policy).getHeaders(),headers);
  const output=await csp().transformIndexHtml(${JSON.stringify(html)},{path:'/',filename:'index.html'});
  const modern=new CspDirectives({'script-src':['inline-speculation-rules','wasm-unsafe-eval']},[],{'script-src':'none'}).getHeaders();

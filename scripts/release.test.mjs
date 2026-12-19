@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { release, packages, version } from './release.mjs';
+import { confirmRegistry, release, packages, version } from './release.mjs';
 
 function fixture() {
 	const plan = {
@@ -177,9 +179,114 @@ test('rehearse both bootstrap outcomes and owner-directed recovery in memory', a
 		);
 		const first = f.plan.packages[0].name;
 		assert.equal(f.state[first]['dist-tags'].latest, version);
-		// Simulate a separately approved restoration, never issue registry commands.
-		f.state[first]['dist-tags'].latest = f.grants[first].previousLatest;
+		f.approval.action = 'recover';
+		f.approval.target = first;
+		const grant = f.grants[first];
+		grant.previousTags.next = version;
+		grant.restoreIntegrity = 'prior-digest';
+		f.state[first].versions[grant.previousLatest] = { dist: { integrity: 'prior-digest' } };
+		const restores = [];
+		const recover = () =>
+			release(
+				f.plan,
+				f.approval,
+				'recover',
+				(name) => f.state[name],
+				(p, mode, to) => {
+					assert.equal(mode, 'recover');
+					restores.push([p.name, to]);
+					f.state[p.name]['dist-tags'].latest = to;
+				},
+				undefined,
+				(p, data) => assert.equal(data['dist-tags'].latest, p.version),
+			);
+		await assert.rejects(recover(), /Unapproved restoration/);
+		grant.restoreApproved = true;
+		grant.distTag = false;
+		await assert.rejects(recover(), /permission/);
+		grant.distTag = true;
+		grant.restoreIntegrity = 'wrong';
+		await assert.rejects(recover());
+		assert.deepEqual(restores, []);
+		grant.restoreIntegrity = 'prior-digest';
+		await recover();
+		await recover();
+		assert.deepEqual(restores, [[first, '2.0.0-rc.1']]);
 		for (const data of Object.values(f.state))
 			assert.equal(data['dist-tags'].latest, '2.0.0-rc.1');
+	}
+});
+
+test('protected dispatch checks receipts and advances only its approved target', async () => {
+	const f = fixture();
+	const [first, second] = f.plan.packages;
+	const run = (check) =>
+		release(f.plan, f.approval, 'next', (name) => f.state[name], f.write, undefined, check);
+	f.approval.target = second.name;
+	await assert.rejects(
+		run(() => {}),
+		/next pending/,
+	);
+	assert.deepEqual(f.calls, []);
+	f.approval.target = first.name;
+	await assert.rejects(
+		run(() => {
+			throw new Error('install mismatch');
+		}),
+		/install mismatch/,
+	);
+	await run(() => {});
+	assert.deepEqual(f.calls, [first.name]);
+	f.approval.target = second.name;
+	await assert.rejects(
+		run(() => {}),
+		/preceding receipt/,
+	);
+	f.grants[first.name].receiptVerified = true;
+	await run(() => {});
+	assert.deepEqual(f.calls, [first.name, second.name]);
+});
+
+test('independent npm views and isolated installs must match registry receipts', () => {
+	const p = { name: '@csp-plugins/core', version };
+	const state = {
+		'dist-tags': { latest: '1.0.0', next: version },
+		versions: {
+			[version]: { dist: { integrity: 'new' } },
+			'1.0.0': { dist: { integrity: 'old' } },
+		},
+	};
+	for (const fault of ['view', 'install', 'none']) {
+		const installed = [];
+		const execute = (cmd, args, { cwd, env }) => {
+			assert.equal(cmd, 'npm');
+			assert(args.includes('--ignore-scripts'));
+			assert.deepEqual(Object.keys(env).toSorted(), ['HOME', 'PATH']);
+			if (args[0] === 'view') {
+				const v = args[1].split('@').at(-1);
+				return JSON.stringify({
+					version: v,
+					'dist-tags': state['dist-tags'],
+					'dist.integrity': fault === 'view' ? 'wrong' : state.versions[v].dist.integrity,
+				});
+			}
+			const v = installed.length ? '1.0.0' : version;
+			installed.push(args[4]);
+			writeFileSync(
+				join(cwd, 'package-lock.json'),
+				JSON.stringify({
+					packages: {
+						['node_modules/' + p.name]: {
+							version: v,
+							integrity: fault === 'install' ? 'wrong' : state.versions[v].dist.integrity,
+						},
+					},
+				}),
+			);
+		};
+		if (fault === 'none') {
+			confirmRegistry(p, state, execute);
+			assert.deepEqual(installed, [p.name + '@' + version, p.name]);
+		} else assert.throws(() => confirmRegistry(p, state, execute), /wrong/);
 	}
 });

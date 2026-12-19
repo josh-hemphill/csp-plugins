@@ -60,3 +60,5 @@ The tool prints a proposed config to stdout. Review the diff before replacing yo
 | onDev | Configure development policy independently and verify style injection and WebSocket access. |
 
 Compare both old lockfiles resolving typed directives 1.1.10 and fresh installs resolving 1.2.0. Verify the installed module format, final HTML, headers, hashes and integrity attributes. Check allowed and blocked scripts in a browser before switching traffic. Do not deprecate either v1 name automatically.
+
+Empty source lists now stop migration. Use an explicit `none` for a deny-all source list and review any default fallback. Supply boolean flags as true or false. In trusted-types, use `{ policyName: 'none' }` or `{ policyName: 'allow-duplicates' }` for literal policy names that collide with the corresponding keywords.

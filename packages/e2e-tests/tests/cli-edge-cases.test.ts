@@ -237,7 +237,7 @@ describe('cLI Edge Cases and Advanced Scenarios', () => {
 	});
 
 	describe('cLI Manifest Handling Edge Cases', () => {
-		it('should handle manifest with empty arrays gracefully', async () => {
+		it('rejects empty policy lists without changing the page', async () => {
 			const isolatedDir = createMinimalTestFixtures('empty-arrays-manifest');
 
 			// Create manifest with empty arrays
@@ -249,26 +249,14 @@ describe('cLI Edge Cases and Advanced Scenarios', () => {
 			const manifestPath = join(isolatedDir, 'empty-manifest.json');
 			writeFileSync(manifestPath, JSON.stringify(emptyArraysManifest, null, 2));
 
-			// Run CLI with empty arrays manifest
-			const { stdout } =
-				await $`node ${CLI_PATH} ${isolatedDir} --auto-manifest --csp-policy-file ${manifestPath}`;
-
-			expect(stdout).toContain('Processing directory:');
-			expect(stdout).toContain('CSP processing complete');
-
-			// Validate outputs
-			const headersFile = join(isolatedDir, 'csp-headers.json');
-			const htmlFile = join(isolatedDir, 'index.html');
-
-			// Check headers file exists
-			expect(existsSync(headersFile)).toBe(true);
-
-			// Check HTML content
-			expect(existsSync(htmlFile)).toBe(true);
-			const htmlContent = readFileSync(htmlFile, 'utf8');
-
-			// Check meta tag
-			expect(htmlContent).not.toContain('Content-Security-Policy');
+			const page = join(isolatedDir, 'index.html');
+			const original = readFileSync(page, 'utf8');
+			const { exitCode, stderr } =
+				await $`node ${CLI_PATH} ${isolatedDir} --auto-manifest --csp-policy-file ${manifestPath}`.nothrow();
+			expect(exitCode).not.toBe(0);
+			expect(stderr).toContain('Empty directive list');
+			expect(existsSync(join(isolatedDir, 'csp-headers.json'))).toBe(false);
+			expect(readFileSync(page, 'utf8')).toBe(original);
 		});
 
 		it('should handle manifest with null values gracefully', async () => {
