@@ -530,3 +530,41 @@ it('preserves an explicit deny and never accumulates page-specific hashes in its
 	);
 	expect(options.CSP['style-src']).toEqual(['self']);
 });
+
+describe('CSP delivery boundaries', () => {
+	it('keeps HTTP-only policy out of generated HTML', async () => {
+		const processor = new CSPProcessor({
+			baseDirectives: {
+				CSP: { 'frame-ancestors': 'none', sandbox: true, 'report-to': 'csp' },
+				ReportOnly: { 'default-src': 'none' },
+				ReportingEndpoints: { csp: 'https://example.org/reports' },
+			},
+		});
+		const result = await processor.processHTML('<html><head></head></html>');
+		expect(result.html).not.toMatch(/sandbox|frame-ancestors|report-to|example.org/);
+		expect(result.headers).toMatchObject({
+			'Reporting-Endpoints': 'csp="https://example.org/reports"',
+			'Content-Security-Policy-Report-Only': "default-src 'none';",
+		});
+		expect(result.builder.getHeaders()['Content-Security-Policy']).toContain(
+			"frame-ancestors 'none'",
+		);
+	});
+	it('rejects HTTP-only requests without header output', () => {
+		for (const base of [
+			{ CSP: { sandbox: true } },
+			{ CSP: { 'frame-ancestors': 'none' } },
+			{ ReportOnly: { 'default-src': 'self' } },
+			{ ReportingEndpoints: { a: 'https://example.org' } },
+		] as const) {
+			expect(() => new CSPProcessor({ generateHeaders: false, baseDirectives: base })).toThrow(
+				/HTTP headers/,
+			);
+		}
+	});
+	it.each(['http-equiv', 'Content', 'HTTP-EQUIV', 'a b'])('rejects %s overrides', (key) => {
+		expect(() => new CSPProcessor({ metaTagOptions: { attributes: { [key]: 'bad' } } })).toThrow(
+			/attribute/,
+		);
+	});
+});

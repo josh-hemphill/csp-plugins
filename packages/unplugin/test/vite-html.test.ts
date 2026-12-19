@@ -198,3 +198,21 @@ it('rejects absolute header collisions and catches late changes to finalized HTM
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+it('rejects a header-only policy when Vite would discard the headers', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'csp-no-headers-'));
+	await writeViteApp(root);
+	await expect(
+		build({
+			root,
+			logLevel: 'silent',
+			plugins: [
+				cspVitePlugin({
+					emitHeadersFile: false,
+					cspProcessorOptions: { baseDirectives: { CSP: { 'frame-ancestors': 'none' } } },
+				}),
+			],
+		}),
+	).rejects.toThrow(/HTTP headers/);
+	await expect(readFile(join(root, 'dist/index.html'))).rejects.toMatchObject({ code: 'ENOENT' });
+});

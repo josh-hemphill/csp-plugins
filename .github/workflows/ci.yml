@@ -34,6 +34,7 @@ jobs:
           cache: true
           require-lockfile: true
       - run: pnpm run build:all
+      - run: node --test scripts/*.test.mjs
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm lint:markdown

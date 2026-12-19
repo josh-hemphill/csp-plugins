@@ -138,12 +138,11 @@ describe('cLI Edge Cases and Advanced Scenarios', () => {
 			const isolatedDir = await buildTestAppInIsolation('no-headers-no-html');
 
 			// Run CLI with both flags
-			const { stdout } =
-				await $`node ${CLI_PATH} ${isolatedDir} --manifests-dir ${isolatedDir}/.csp-manifest --no-headers --no-html`;
+			const { exitCode, stderr } =
+				await $`node ${CLI_PATH} ${isolatedDir} --manifests-dir ${isolatedDir}/.csp-manifest --no-headers --no-html`.nothrow();
 
-			expect(stdout).toContain('Processing directory:');
-			expect(stdout).toContain('CSP processing complete');
-
+			expect(exitCode).not.toBe(0);
+			expect(stderr).toContain('No CSP output configured');
 			// Validate outputs
 			const headersFile = join(isolatedDir, 'csp-headers.json');
 			const htmlFile = join(isolatedDir, 'index.html');
@@ -269,7 +268,7 @@ describe('cLI Edge Cases and Advanced Scenarios', () => {
 			const htmlContent = readFileSync(htmlFile, 'utf8');
 
 			// Check meta tag
-			expect(htmlContent).toContain('Content-Security-Policy');
+			expect(htmlContent).not.toContain('Content-Security-Policy');
 		});
 
 		it('should handle manifest with null values gracefully', async () => {
@@ -284,26 +283,11 @@ describe('cLI Edge Cases and Advanced Scenarios', () => {
 			const manifestPath = join(isolatedDir, 'null-manifest.json');
 			writeFileSync(manifestPath, JSON.stringify(nullValuesManifest, null, 2));
 
-			// Run CLI with null values manifest
-			const { stdout } =
-				await $`node ${CLI_PATH} ${isolatedDir} --auto-manifest --csp-policy-file ${manifestPath}`;
-
-			expect(stdout).toContain('Processing directory:');
-			expect(stdout).toContain('CSP processing complete');
-
-			// Validate outputs
-			const headersFile = join(isolatedDir, 'csp-headers.json');
-			const htmlFile = join(isolatedDir, 'index.html');
-
-			// Check headers file exists
-			expect(existsSync(headersFile)).toBe(true);
-
-			// Check HTML content
-			expect(existsSync(htmlFile)).toBe(true);
-			const htmlContent = readFileSync(htmlFile, 'utf8');
-
-			// Check meta tag
-			expect(htmlContent).toContain('Content-Security-Policy');
+			// Invalid policy values must fail before writing output.
+			const { exitCode } =
+				await $`node ${CLI_PATH} ${isolatedDir} --auto-manifest --csp-policy-file ${manifestPath}`.nothrow();
+			expect(exitCode).not.toBe(0);
+			expect(existsSync(join(isolatedDir, 'csp-headers.json'))).toBe(false);
 		});
 
 		it('should handle manifest with mixed data types gracefully', async () => {
@@ -318,26 +302,11 @@ describe('cLI Edge Cases and Advanced Scenarios', () => {
 			const manifestPath = join(isolatedDir, 'mixed-manifest.json');
 			writeFileSync(manifestPath, JSON.stringify(mixedTypesManifest, null, 2));
 
-			// Run CLI with mixed types manifest
-			const { stdout } =
-				await $`node ${CLI_PATH} ${isolatedDir} --auto-manifest --csp-policy-file ${manifestPath}`;
-
-			expect(stdout).toContain('Processing directory:');
-			expect(stdout).toContain('CSP processing complete');
-
-			// Validate outputs
-			const headersFile = join(isolatedDir, 'csp-headers.json');
-			const htmlFile = join(isolatedDir, 'index.html');
-
-			// Check headers file exists
-			expect(existsSync(headersFile)).toBe(true);
-
-			// Check HTML content
-			expect(existsSync(htmlFile)).toBe(true);
-			const htmlContent = readFileSync(htmlFile, 'utf8');
-
-			// Check meta tag
-			expect(htmlContent).toContain('Content-Security-Policy');
+			// Invalid policy values must fail before writing output.
+			const { exitCode } =
+				await $`node ${CLI_PATH} ${isolatedDir} --auto-manifest --csp-policy-file ${manifestPath}`.nothrow();
+			expect(exitCode).not.toBe(0);
+			expect(existsSync(join(isolatedDir, 'csp-headers.json'))).toBe(false);
 		});
 	});
 
@@ -354,7 +323,7 @@ describe('cLI Edge Cases and Advanced Scenarios', () => {
 
 			// Add many assets to simulate extremely large manifest
 			for (let i = 0; i < 1000; i++) {
-				extremeLargeManifest[`asset-${i}`] = [`https://example.com/asset-${i}.js`];
+				extremeLargeManifest['script-src'].push(`https://example.com/asset-${i}.js`);
 			}
 
 			const manifestPath = join(isolatedDir, 'extreme-manifest.json');

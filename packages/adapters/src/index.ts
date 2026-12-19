@@ -311,11 +311,17 @@ export function mergeStaticHeaders(
 				);
 			}
 		}
-		const auxiliary: Array<{ path: string; name: 'referrer-policy' | 'report-to' }> = [];
+		const auxiliary: Array<{
+			path: string;
+			name: 'referrer-policy' | 'report-to' | 'reporting-endpoints';
+		}> = [];
 		for (const line of prefix) {
 			if (line.trim() && !line.startsWith('#') && !/^\s/.test(line)) path = line.trim();
-			const name = /^\s*(referrer-policy|report-to)\s*:/i.exec(line)?.[1].toLowerCase();
-			if (name === 'referrer-policy' || name === 'report-to') auxiliary.push({ path, name });
+			const name = /^\s*(referrer-policy|report-to|reporting-endpoints)\s*:/i
+				.exec(line)?.[1]
+				.toLowerCase();
+			if (name === 'referrer-policy' || name === 'report-to' || name === 'reporting-endpoints')
+				auxiliary.push({ path, name });
 		}
 		const output = [...rules]
 			.map(([source, value]) => {
@@ -335,7 +341,9 @@ export function mergeStaticHeaders(
 					delete effective['Referrer-Policy'];
 				if (
 					(hasReferrerPolicy && effective['Referrer-Policy']) ||
-					(hasReporting && effective['Report-To'])
+					(hasReporting && effective['Report-To']) ||
+					(overlaps.some((item) => item.name === 'reporting-endpoints') &&
+						effective['Reporting-Endpoints'])
 				) {
 					throw new Error(
 						'An existing Referrer-Policy or Report-To header conflicts with the requested policy',

@@ -81,3 +81,6 @@ For a prerendered Nuxt site, run the CLI on the published static directory
 after generation. The `/nuxt` export is an experimental build-hook helper
 requiring a Nuxt instance as its second argument. Nitro middleware, runtime
 SSR responses, and per-request nonces are outside the static workflow.
+
+Use a host subpath such as `@csp-plugins/unplugin/webpack` for the complete host-specific hook types.
+The root factories expose a minimal structural interface so installing one build tool does not require the others.

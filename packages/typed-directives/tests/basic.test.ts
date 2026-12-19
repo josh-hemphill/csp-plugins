@@ -83,7 +83,7 @@ describe('new CspDirectives()', () => {
 				'navigate-to': 'none',
 				'report-to': 'hello',
 				referrer: 'strict-origin',
-				'trusted-types': sampleSha256,
+				'trusted-types': 'self',
 			};
 			const endpoint = 'https://example.com' as const;
 			const reportTo: ReportTo[] = [
@@ -98,10 +98,10 @@ describe('new CspDirectives()', () => {
 			const headers = inst.getHeaders();
 			expect(getHeaders).toHaveReturned();
 			expect(headers['Content-Security-Policy-Report-Only']).toMatchInlineSnapshot(
-				`"child-src 'none'; default-src 'self'; frame-src 'unsafe-eval'; connect-src example.com; font-src https:; img-src 'self'; manifest-src https://example.com; media-src 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; object-src example.com:443; prefetch-src 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; script-src 'strict-dynamic'; script-src-elem 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; script-src-attr 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; style-src 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; style-src-elem 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; style-src-attr 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; base-uri 'strict-dynamic'; form-action 'self'; frame-ancestors 'self'; navigate-to 'none'; report-to hello; referrer 'strict-origin'; trusted-types 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek=';"`,
+				`"child-src 'none'; default-src 'self'; frame-src 'unsafe-eval'; connect-src example.com; font-src https:; img-src 'self'; manifest-src https://example.com; media-src 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; object-src example.com:443; prefetch-src 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; script-src 'strict-dynamic'; script-src-elem 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; script-src-attr 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; style-src 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; style-src-elem 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; style-src-attr 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; base-uri 'strict-dynamic'; form-action 'self'; frame-ancestors 'self'; navigate-to 'none'; report-to hello; referrer strict-origin; trusted-types self;"`,
 			);
 			expect(headers['Content-Security-Policy']).toMatchInlineSnapshot(
-				`"child-src 'none'; default-src 'self'; frame-src 'unsafe-eval'; connect-src example.com; font-src https:; img-src 'self'; manifest-src https://example.com; media-src 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; object-src example.com:443; prefetch-src 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; script-src 'strict-dynamic'; script-src-elem 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; script-src-attr 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; style-src 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; style-src-elem 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; style-src-attr 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; base-uri 'strict-dynamic'; form-action 'self'; frame-ancestors 'self'; navigate-to 'none'; report-to hello; referrer 'strict-origin'; trusted-types 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek=';"`,
+				`"child-src 'none'; default-src 'self'; frame-src 'unsafe-eval'; connect-src example.com; font-src https:; img-src 'self'; manifest-src https://example.com; media-src 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; object-src example.com:443; prefetch-src 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; script-src 'strict-dynamic'; script-src-elem 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; script-src-attr 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; style-src 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; style-src-elem 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; style-src-attr 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek='; base-uri 'strict-dynamic'; form-action 'self'; frame-ancestors 'self'; navigate-to 'none'; report-to hello; referrer strict-origin; trusted-types self;"`,
 			);
 			expect(headers['Report-To']).toMatchInlineSnapshot(
 				`"[{"max_age":12000,"group":"hello","endpoints":[{"url":"https://example.com"}]}]"`,

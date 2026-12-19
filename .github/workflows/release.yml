@@ -1,45 +1,114 @@
 name: Release
-
-# Local version/changelog stay on the developer machine (`pnpm exec monup version` /
-# `pnpm exec monup changelog`) once @monup/cli is installable.
-# CI publish is workflow_dispatch only and defaults to dry-run until the packages are ready
-# for a first public npm/JSR release. Do not add a tag-push publish trigger yet.
 on:
   workflow_dispatch:
     inputs:
-      dry-run:
-        description: Dry-run only (no npm/JSR publish, no GitHub releases)
+      operation:
+        description: Verify only, publish next, or promote existing verified versions
+        type: choice
+        options: [verify, next, promote]
+        default: verify
+      typed-bridge:
+        description: Include the existing csp-typed-directives name
         type: boolean
-        default: true
+        default: false
 
 permissions:
-  contents: write
-  id-token: write
-
+  contents: read
 concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  APPROVE_TYPED_BRIDGE: ${{ inputs.typed-bridge && 'yes' || 'no' }}
+
 jobs:
-  release:
-    name: Monup ${{ inputs.dry-run && 'dry-run' || 'publish' }}
+  quality:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24', '26']
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
-      - uses: pnpm/setup@v2
+          persist-credentials: false
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b
+        with:
+          runtime: node@${{ matrix.node }}
+          require-lockfile: true
+      - run: |
+          pnpm install --frozen-lockfile
+          pnpm build:all
+          pnpm typecheck
+          pnpm lint
+          pnpm lint:markdown
+          pnpm spell
+          pnpm fmt:check
+          pnpm test
+          node --test scripts/*.test.mjs
+      - if: matrix.node == '24'
+        run: |
+          pnpm test:coverage
+          pnpm coverage:summary
+          pnpm docs:api
+          pnpm --filter @csp-plugins/cli test
+          pnpm --filter @csp-plugins/e2e-tests test
+          pnpm publish:jsr:dry
+          test -z "$(git status --porcelain)"
+  pack:
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b
         with:
           runtime: node@24
-          cache: true
           require-lockfile: true
-          registry-url: https://registry.npmjs.org
-      - run: pnpm run build:all
-      - name: Check Monup CLI is installable
-        run: |
-          echo 'Skipping live publish: @monup/cli@0.3.0 still ships catalog:/workspace:* dependencies.'
-          echo 'Re-enable the monup release steps after a rewritten publish. See docs/publishing.md.'
-        # Restore the following once `pnpm add -wD @monup/cli --save-catalog-name dev` succeeds:
-        # - run: pnpm exec monup release ${{ inputs.dry-run && '--dry-run' || '' }} --log-level debug
-        # - run: pnpm exec monup github --log-level debug
-        #   if: ${{ !inputs.dry-run }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: |
+          npm install --global npm@11.21.0 --ignore-scripts
+          pnpm install --frozen-lockfile
+          pnpm build:all
+          node scripts/legacy-smoke.mjs
+          node scripts/release.mjs pack "$RUNNER_TEMP/artifacts"
+          node scripts/consumer-smoke.mjs "$RUNNER_TEMP/artifacts"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22.13.0
+          package-manager-cache: false
+      - run: node scripts/consumer-smoke.mjs "$RUNNER_TEMP/artifacts"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: reviewed-packages
+          path: ${{ runner.temp }}/artifacts
+          if-no-files-found: error
+  release:
+    needs: pack
+    if: inputs.operation != 'verify' && github.ref == 'refs/heads/main' && github.ref_protected
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: reviewed-packages
+          path: ${{ runner.temp }}/artifacts
+      - run: npm install --global npm@11.21.0 --ignore-scripts
+      - run: node scripts/release.mjs "$OPERATION" "$RUNNER_TEMP/artifacts"
+        env:
+          OPERATION: ${{ inputs.operation }}
+          RELEASE_APPROVAL: ${{ vars.RELEASE_APPROVAL }}

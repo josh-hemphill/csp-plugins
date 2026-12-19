@@ -1,7 +1,7 @@
 import { defineBuildConfig } from 'obuild/config';
 
 import oxcConfig from '../../scripts/oxc.default.ts';
-import packageJson from '../typed-directives/package.json' with { type: 'json' };
+import packageJson from './package.json' with { type: 'json' };
 
 const version = packageJson.version;
 

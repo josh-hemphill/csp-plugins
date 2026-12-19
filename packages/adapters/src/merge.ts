@@ -303,7 +303,7 @@ export function writeStructuredConfig(
 					item.missing === undefined,
 			);
 			if (isRecord(existing)) {
-				for (const name of ['Referrer-Policy', 'Report-To'] as const) {
+				for (const name of ['Referrer-Policy', 'Report-To', 'Reporting-Endpoints'] as const) {
 					const authored = asNamedHeaders(existing.headers).find(
 						(item) => item.key.toLowerCase() === name.toLowerCase(),
 					);

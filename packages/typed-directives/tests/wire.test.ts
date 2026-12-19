@@ -1,0 +1,87 @@
+import { expect, it } from 'vitest';
+
+import { CspDirectives, DirectiveMap, type DirectivesObj } from '../src/index.ts';
+
+it('quotes by directive and keeps report-only policy independent', () => {
+	const policy = new CspDirectives(
+		{
+			'fenced-frame-src': ['self', 'https:'],
+			'img-src': '*',
+			sandbox: ['allow-scripts', 'allow-forms'],
+			'script-src': ['wasm-unsafe-eval', 'inline-speculation-rules'],
+			'script-src-elem': 'inline-speculation-rules',
+			'report-to': 'self',
+			'require-sri-for': 'script style',
+			'require-trusted-types-for': 'script',
+			'trusted-types': ['self', 'script', 'allow-duplicates'],
+		},
+		[],
+		{ 'img-src': 'none', 'report-to': 'self' },
+		undefined,
+		{ self: 'https://example.org/reports' },
+	);
+	const h = policy.getHeaders();
+	expect(h['Reporting-Endpoints']).toBe('self="https://example.org/reports"');
+	expect(h['Content-Security-Policy']).toBe(
+		"fenced-frame-src 'self' https:; img-src *; script-src 'wasm-unsafe-eval' 'inline-speculation-rules'; script-src-elem 'inline-speculation-rules'; sandbox allow-scripts allow-forms; report-to self; require-sri-for script style; require-trusted-types-for 'script'; trusted-types self script 'allow-duplicates';",
+	);
+	expect(h['Content-Security-Policy-Report-Only']).toBe("img-src 'none'; report-to self;");
+	expect(policy.getMetaPolicy()).not.toMatch(/sandbox|report-to/);
+	expect(
+		new CspDirectives({ sandbox: true, 'trusted-types': '*' }).getHeaders()[
+			'Content-Security-Policy'
+		],
+	).toBe('sandbox; trusted-types *;');
+	expect(DirectiveMap.get('script-src')?.values).toContain('inline-speculation-rules');
+	expect(DirectiveMap.get('base-uri')?.values).not.toContain('inline-speculation-rules');
+});
+it.each([
+	{ 'style-src': 'wasm-unsafe-eval' },
+	{ 'script-src-attr': 'inline-speculation-rules' },
+	{ 'fenced-frame-src': 'nonce-abc' },
+	{ 'fenced-frame-src': ['none', 'self'] },
+	{ sandbox: 'bad' },
+	{ 'default-src': '\u0027self\u0027' },
+	{ 'img-src': 'example.org;script-src' },
+	{ 'report-to': 'bad' },
+])('rejects invalid policy %j', (policy) => {
+	expect(() => new CspDirectives(policy as DirectivesObj).getHeaders()).toThrow();
+});
+it('validates endpoints and both policy references', () => {
+	for (const endpoints of [
+		{ Bad: 'https://example.org' },
+		{ test: 'http://example.org' },
+		{ test: 'https://example.org/\r\n' },
+		{ test: 'https://user@example.org/' },
+	]) {
+		expect(() =>
+			new CspDirectives(
+				{},
+				[],
+				{},
+				undefined,
+				endpoints as unknown as Record<string, string>,
+			).getHeaders(),
+		).toThrow();
+	}
+	expect(() => new CspDirectives({}, [], { 'report-to': 'missing' }).getHeaders()).toThrow();
+	expect(() =>
+		new CspDirectives({}, { group: 'a;b', max_age: 1, endpoints: [] }).getHeaders(),
+	).toThrow();
+	expect(() =>
+		new CspDirectives({}, { group: 'x', max_age: 1, endpoints: [] }, {}, undefined, {
+			x: 'https://example.org',
+		}).getHeaders(),
+	).toThrow();
+});
+
+it('keeps script-only tokens out of unrelated typed directives', () => {
+	// @ts-expect-error Script element permission cannot authorize script attributes.
+	const attr: DirectivesObj = { 'script-src-attr': 'inline-speculation-rules' };
+	// @ts-expect-error The WebAssembly permission is restricted to script and default sources.
+	const style: DirectivesObj = { 'style-src': 'wasm-unsafe-eval' };
+	// @ts-expect-error Fenced frames exclude nonce sources.
+	const frame: DirectivesObj = { 'fenced-frame-src': 'nonce-test' };
+	for (const policy of [attr, style, frame])
+		expect(() => new CspDirectives(policy).getHeaders()).toThrow();
+});

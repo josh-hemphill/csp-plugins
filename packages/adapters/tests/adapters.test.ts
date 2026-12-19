@@ -392,3 +392,17 @@ it('covers both default Vercel directory URLs', () => {
 		expect.arrayContaining(['/docs', '/docs/']),
 	);
 });
+
+it('propagates Reporting-Endpoints through each output format', () => {
+	const headers = { ...fixture, 'Reporting-Endpoints': 'csp="https://example.org/reports"' };
+	for (const id of Object.keys(adapters) as Array<keyof typeof adapters>) {
+		expect(emitAdapter(id, headers)).toContain('Reporting-Endpoints');
+	}
+	expect(() =>
+		mergeStaticHeaders(
+			'netlify',
+			'/*\n  Reporting-Endpoints: other="https://example.org/a"\n',
+			headers,
+		),
+	).toThrow();
+});

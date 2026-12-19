@@ -49,6 +49,7 @@ export const cspHeaderNames = [
 	'Content-Security-Policy',
 	'Content-Security-Policy-Report-Only',
 	'Report-To',
+	'Reporting-Endpoints',
 	'Referrer-Policy',
 ] as const;
 

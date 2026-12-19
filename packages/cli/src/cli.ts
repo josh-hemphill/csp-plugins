@@ -235,12 +235,34 @@ export class CliProcessor {
 		const base =
 			'CSP' in policy ||
 			'ReportTo' in policy ||
+			'ReportingEndpoints' in policy ||
 			'ReportOnly' in policy ||
 			'ReferrerHeader' in policy
 				? policy
 				: { CSP: policy };
 		if ('CSP' in base && (!base.CSP || Array.isArray(base.CSP) || typeof base.CSP !== 'object')) {
 			throw new Error(`Expected CSP directives in ${file}`);
+		}
+		// Normalize only legacy quoted source keywords at the file boundary.
+		for (const directives of [base.CSP, 'ReportOnly' in base ? base.ReportOnly : undefined]) {
+			if (!directives || typeof directives !== 'object') continue;
+			for (const [key, raw] of Object.entries(directives)) {
+				if (
+					!key.includes('-src') &&
+					!['base-uri', 'form-action', 'frame-ancestors', 'navigate-to'].includes(key)
+				)
+					continue;
+				const normalize = (v: unknown) =>
+					typeof v === 'string'
+						? v.replace(
+								/^'(self|none|unsafe-inline|unsafe-eval|unsafe-hashes|strict-dynamic|report-sample|wasm-unsafe-eval|inline-speculation-rules|(?:sha256|sha384|sha512|nonce)-[A-Za-z0-9+/_=-]+)'$/,
+								'$1',
+							)
+						: v;
+				(directives as Record<string, unknown>)[key] = Array.isArray(raw)
+					? raw.map(normalize)
+					: normalize(raw);
+			}
 		}
 		this.options.cspOptions.baseDirectives = base as Partial<CspDirectives>;
 	}
@@ -307,6 +329,7 @@ export class CliProcessor {
 		this.pageHeaders.clear();
 		await this.applyPolicyFile();
 		const collectHeaders = generateHeaders !== false || emit.length > 0;
+		if (!collectHeaders && processHTML === false) throw new Error('No CSP output configured');
 		const files = new Map<string, string>();
 		const root = await realpath(inputDir);
 		await this.collectFiles(inputDir, outputDir, files, root, new Set());

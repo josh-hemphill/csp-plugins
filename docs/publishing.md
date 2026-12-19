@@ -1,51 +1,63 @@
-# npm + JSR dual-publish
+# Release runbook
 
-npm and JSR ship **different artifacts from the same source**. Mixing those maps is what broke package resolution last time.
+The release workflow is manual. Its default verify operation never writes to npm. Keep root and E2E private. Release seven scoped packages together. The bare typed bridge is opt-in. The Vite bridge is held pending the [migration checks](migration.md). Monup remains for future local versioning because 0.3.0 contains unresolved workspace dependencies. Do not push a new source tag automatically.
 
-## Contract
+## Verify
 
-| Registry | Artifact | `exports` point at |
-| --- | --- | --- |
-| npm | `obuild` `dist/*.mjs` + `*.d.mts` | compiled JS and generated types only |
-| JSR | TypeScript source | `src/**/*.ts` via `jsr.json` |
+Use a clean candidate at the reviewed SHA. Run the Node matrix, CLI, browser suite, docs, tests and JSR source dry run in the workflow. Node 22.13 is the minimum consumer check. Node 24 builds npm artifacts. JSR uses source exports in jsr.json and requires a separate release decision. Keep npm exports compiled. Preserve explicit TypeScript extensions in source and their rewrite to mjs in built files.
 
-Rules that keep Node, bundlers, and TypeScript from mixing graphs:
-
-1. **npm `exports` never point at `.ts`.** No `source`, `typescript`, or `default` condition that lands on `src/`.
-2. **npm `files` does not include `src`.** Consumers who install from npm must not be able to import source by path.
-3. **Source keeps explicit `.ts` import specifiers.** JSR requires that. npm must rewrite them to `.mjs` in `dist`.
-4. **Do not add a `"types"` field that points at source** while `"import"` points at `dist`. TypeScript will follow `.ts` specifiers inside those files and then fail to resolve the published `.mjs` graph (or the reverse).
-
-How the rewrite happens depends on the obuild entry type:
-
-  - **transform** packages (`core`, `shared`, `basic-fscache`, `unplugin`) set `oxc.typescript.rewriteImportExtensions` via `scripts/oxc.default.ts`.
-  - **bundle** packages (`typed-directives`) use rolldown; it rewrites specifiers as part of the bundle. `rewriteImportExtensions` is not a bundle-entry option. Do not switch this package to transform without adding that oxc flag, or `.ts` specifiers would leak into npm `dist`.
-
-Workspace packages consume each other through `workspace:*` and the npm export map (`dist`). Package tests that import `../src/...` are local-only and are not part of either publish graph.
-
-## First package
-
-`@csp-plugins/typed-directives` is the JSR candidate: no `node:` APIs, no DOM parser, source already uses `.ts` specifiers.
-
-`pnpm publish:jsr:dry` validates the source graph (passes `--allow-dirty` so it works during development). A real `jsr publish` should run from a clean git tree **without** `--allow-slow-types`. If dry-run starts requiring `--allow-slow-types` again, add explicit return types on the public `compose` helpers — do not “fix” it by pointing npm `exports` at source. Claiming the `@csp-plugins` scope on jsr.io is still required before a real publish.
-
-`@csp-plugins/core` stays npm-only until htmlparser2 and Node builtins have an explicit JSR dependency story.
-
-## Release (Monup)
-
-Version and changelog are meant to stay local so they can be reviewed before anything is published:
-
-```shell
-pnpm exec monup version
-pnpm exec monup changelog
+```bash
+set -euo pipefail
+pnpm install --frozen-lockfile
+pnpm build:all
+node --test scripts/*.test.mjs
+out=$(mktemp -d)
+node scripts/release.mjs pack "$out"
+node scripts/consumer-smoke.mjs "$out"
 ```
 
-Config lives in [`monup.config.ts`](../monup.config.ts). Git tags use the package strategy; `push` is off so a local run does not update the remote until you push the commit yourself.
+See the [candidate triage](release-triage.md) and run `node scripts/legacy-smoke.mjs` to compare published v1 dependency resolutions.
 
-CI publish is [`.github/workflows/release.yml`](../.github/workflows/release.yml): manual `workflow_dispatch`, dry-run by default. Do not switch that workflow to a real npm/JSR publish until the packages are ready. `pnpm publish:jsr:dry` remains the JSR graph check.
+Use npm 11.21.0. Set APPROVE_TYPED_BRIDGE=yes for both commands to include the bare name. Retain release.json and its exact archive digests with the review, then remove the temporary output. Consumer tests serve read-only package metadata over loopback and fetch external dependencies from npm. The pack operation uses only dry runs. No dry run validates live OIDC.
 
-**Blocker:** `@monup/cli@0.3.0` is on npm, but its tarball still lists `catalog:` and `workspace:*` dependencies, so it cannot be installed into this workspace yet. Keep the config and workflow; add `@monup/cli` / `@monup/options` to the `dev` catalog after a publish that rewrites those specifiers.
+## First names
 
-## Type-aware OxLint
+Check registry ownership, version availability and current tags independently. New names may immediately acquire latest regardless of the requested tag. Require explicit owner approval of the exposure, installer impact, exact digest, recovery owner, 2FA and any bootstrap-only provenance exception. Use a fully functional, separately reviewed prerelease with installable dependencies in graph order. Reserve 2.0.0 for CI. Never bootstrap with an empty placeholder. If no safe default install exists, stop.
 
-OxLint is the workspace linter. `--type-aware` / `oxlint-tsgolint` needs TypeScript 7 (`tsgo`). Stay on TypeScript 6 + `tsc --noEmit` until the compiler port is the workspace `typescript` package.
+Read back all tags, integrity and default installs for each name. Bind trust immediately after creation, before the next bootstrap. Complete the first trusted publication within two days. Recreate expired configurations with approval. Do not assume latest can be deleted. Existing names require their current maintainer's authorization.
+
+## Authorization record
+
+Protect main and the npm-release environment with required independent reviewers. Restrict the environment to main. In each package's [trusted publisher settings](https://docs.npmjs.com/trusted-publishers/) verify the repository, release.yml, environment, active binding and both direct publishing and tag management. Stage-only access fails even with tag rights. Record dated redacted evidence. No tokens in the repository, logs or approval record.
+
+For each protected dispatch supply the environment variable RELEASE_APPROVAL as reviewed JSON. The example deliberately cannot authorize a run. Replace each example value and include exactly one entry per approved package. Use validated true only after confirming the binding. A new binding requires the actual creation time. Approval expires after one hour. A maintainer and a different reviewer must recheck settings for the current SHA and digests. The script validates attestations supplied by people. It cannot read private npm settings or detect later changes until npm responds. Cancel the job immediately if evidence changes.
+
+```json
+{
+  "action": "next",
+  "sha": "full candidate SHA",
+  "owner": "maintainer",
+  "reviewer": "second reviewer",
+  "checkedAt": "ISO timestamp",
+  "repository": "josh-hemphill/csp-plugins",
+  "workflow": "release.yml",
+  "environment": "npm-release",
+  "packages": {
+    "@csp-plugins/typed-directives": {
+      "evidence": "redacted record reference",
+      "directPublish": false,
+      "distTag": false,
+      "validated": false,
+      "createdAt": "ISO timestamp",
+      "integrity": "sha512 digest from release.json",
+      "previousLatest": "verified prior tag"
+    }
+  }
+}
+```
+
+## Publication and recovery
+
+Only after a separate release decision dispatch next. Record every prior tag and digest. Compare all package identities and the artifact manifest with the approved run before allowing the protected job. Verify provenance against the repository and commit and test exact-version installs before promotion. Confirm default installs have not changed. Promotion needs a separate dispatch with action promote, a fresh approval and smokePassed true on every package. Follow dependency order with bridges last.
+
+On authorization failure, unexpected tags, delayed visibility beyond five minutes or digest mismatch, stop dependent jobs. Preserve receipts and reconcile with fresh registry reads. Resume only matching versions and verified permissions. Restore previously recorded safe tags with separate authorization. For a new name without a safe prior version arrange an approved patch and advisory. Never overwrite an immutable version. No automatic deprecation, Git push or JSR publication.

@@ -102,3 +102,25 @@ See [CHANGELOG.md](./CHANGELOG.md) (includes the pre-monorepo `csp-typed-directi
 ## License
 
 [MIT](./LICENSE)
+
+## Modern reporting
+
+Use the fifth constructor parameter for a dictionary of HTTPS endpoints.
+The name in `report-to` must exist for the enforcing and report-only policies.
+
+```ts
+import { CspDirectives } from '@csp-plugins/typed-directives';
+
+const builder = new CspDirectives(
+  { 'default-src': 'self', 'report-to': 'csp' },
+  [],
+  undefined,
+  undefined,
+  { csp: 'https://example.org/reports' },
+);
+const headers = builder.getHeaders();
+```
+
+Deliver the nonempty response headers, including `Reporting-Endpoints`.
+Use `getMetaPolicy()` only for the HTML-compatible subset. Keep reporting,
+sandbox and frame ancestors in HTTP headers. Version 2 is ESM-only.

@@ -40,7 +40,7 @@ function listSources<T>(base: T | T[] | undefined): T[] {
 function appendSources<T extends string>(base: T | T[] | undefined, extra: T[]): T[] {
 	const original = listSources(base);
 	if (original.some((item) => item === 'none' || item === "'none'")) {
-		return original.filter((item) => item === 'none' || item === "'none'").slice(0, 1);
+		return ['none' as T];
 	}
 	const merged = [...original, ...extra];
 	const seen = new Set<string>();
@@ -394,14 +394,53 @@ export class CSPProcessor {
 			},
 		};
 
+		const attrs = this.options.metaTagOptions.attributes ?? {};
+		for (const [key, value] of Object.entries(attrs)) {
+			if (
+				!/^[a-z][\w:.-]*$/i.test(key) ||
+				/^(?:content|http-equiv)$/i.test(key) ||
+				typeof value !== 'string' ||
+				/["<>\0]/.test(value)
+			)
+				throw new Error('Invalid CSP meta attribute ' + key);
+		}
+		if (
+			new Set(Object.keys(attrs).map((k) => k.toLowerCase())).size !== Object.keys(attrs).length
+		)
+			throw new Error('Duplicate CSP meta attribute');
+		const base = this.options.baseDirectives;
+		const builder = this.createPolicyBuilder();
+		const headers = builder.getHeaders();
+		if (!this.options.generateHeaders) {
+			if (
+				headers['Content-Security-Policy'] !== builder.getMetaPolicy() ||
+				base.ReportOnly ||
+				base.ReferrerHeader ||
+				base.CSP?.referrer ||
+				headers['Report-To'] ||
+				headers['Reporting-Endpoints']
+			) {
+				throw new Error(
+					'This policy requires HTTP headers. Enable generateHeaders and configure header output.',
+				);
+			}
+			if (!this.options.injectMetaTag) throw new Error('No CSP output configured');
+		}
 		this.externalResourceManager = new ExternalResourceManager(
 			this.options.externalSources?.resourceManager,
 		);
 	}
 
 	private createPolicyBuilder(): CspDirectives {
-		const { CSP, ReportTo, ReportOnly, ReferrerHeader } = this.options.baseDirectives;
-		return new CspDirectives({ ...CSP }, ReportTo, ReportOnly || undefined, ReferrerHeader);
+		const { CSP, ReportTo, ReportOnly, ReferrerHeader, ReportingEndpoints } =
+			this.options.baseDirectives;
+		return new CspDirectives(
+			{ ...CSP },
+			ReportTo,
+			ReportOnly || undefined,
+			ReferrerHeader,
+			ReportingEndpoints,
+		);
 	}
 
 	/** Export an existing enforcing policy with the configured auxiliary headers. */
@@ -622,25 +661,12 @@ export class CSPProcessor {
 		cspDirectives: CspDirectives,
 		headElement?: Element,
 	): void {
+		const cspValue = cspDirectives.getMetaPolicy();
+		if (!cspValue) return;
 		const head = headElement ?? this.createHead(document);
-
-		// If injectMetaTag is false, remove any existing CSP meta tags
-		if (!this.options.injectMetaTag) {
-			const existingCSPMetaTags = this.findExistingCSPMetaTags(head.children);
-			existingCSPMetaTags.forEach(removeElement);
-			return;
-		}
-
-		const headers = cspDirectives.getHeaders();
-		const cspValue = headers['Content-Security-Policy'];
-
-		// Create new CSP meta tag
 		const newMetaTag = this.createCSPMetaTag(cspValue);
-		// Find existing CSP meta tags
-		const existingCSPMetaTags = this.findExistingCSPMetaTags(head.children);
-
-		// Remove existing CSP meta tags if replaceExisting is true
-		if (this.options.metaTagOptions.replaceExisting) existingCSPMetaTags.forEach(removeElement);
+		if (this.options.metaTagOptions.replaceExisting)
+			this.findExistingCSPMetaTags(head.children).forEach(removeElement);
 		this.insertMetaTagAtPosition(head, newMetaTag);
 	}
 
@@ -719,9 +745,9 @@ export class CSPProcessor {
 	 */
 	private createCSPMetaTag(cspValue: string): Element {
 		const metaTag = new DomElement('meta', {
+			...this.options.metaTagOptions.attributes,
 			'http-equiv': 'Content-Security-Policy',
 			content: cspValue,
-			...this.options.metaTagOptions.attributes,
 		});
 
 		return metaTag;
@@ -923,7 +949,15 @@ export class CSPProcessor {
 		);
 		cspBuilder.CSP['style-src'] = appendSources(
 			cspBuilder.CSP['style-src'] ??
-				(cspBuilder.CSP['default-src'] as Sources | undefined) ?? [STRICT_FETCH_DEFAULT],
+				(cspBuilder.CSP['default-src'] === undefined
+					? [STRICT_FETCH_DEFAULT]
+					: listSources(cspBuilder.CSP['default-src']).filter(
+							(v) =>
+								v !== 'wasm-unsafe-eval' &&
+								v !== 'inline-speculation-rules' &&
+								v !== 'strict-dynamic' &&
+								v !== 'report-sample',
+						)),
 			styleSrc,
 		);
 		if (imgSrc.length > 0) {
@@ -945,10 +979,7 @@ export class CSPProcessor {
 				const defaultSrc = cspBuilder.CSP['default-src'] ?? [];
 				cspBuilder.CSP = {
 					...cspBuilder.CSP,
-					'default-src': [
-						...(Array.isArray(defaultSrc) ? defaultSrc : [defaultSrc]),
-						...additionalSources,
-					] as ActionSource[],
+					'default-src': appendSources(defaultSrc, additionalSources as ActionSource[]),
 				};
 			}
 		}

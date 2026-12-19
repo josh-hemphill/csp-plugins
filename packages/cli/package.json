@@ -1,7 +1,14 @@
 {
 	"name": "@csp-plugins/cli",
-	"version": "0.0.0",
-	"private": true,
+	"version": "2.0.0",
+	"description": "Static CSP processor and hosting configuration generator",
+	"homepage": "https://github.com/josh-hemphill/csp-plugins/tree/main/packages/cli#readme",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/josh-hemphill/csp-plugins.git",
+		"directory": "packages/cli"
+	},
 	"bin": {
 		"csp-cli": "dist/cli.mjs"
 	},
@@ -9,8 +16,17 @@
 		"dist"
 	],
 	"type": "module",
-	"main": "dist/index.mjs",
-	"types": "dist/index.d.mts",
+	"main": "./dist/index.mjs",
+	"types": "./dist/index.d.mts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.mts",
+			"import": "./dist/index.mjs"
+		}
+	},
+	"publishConfig": {
+		"access": "public"
+	},
 	"scripts": {
 		"build": "obuild",
 		"dev": "obuild --watch",
@@ -31,5 +47,8 @@
 		"typescript": "catalog:build",
 		"vitest": "catalog:test",
 		"zx": "catalog:dev"
+	},
+	"engines": {
+		"node": ">=22.13.0"
 	}
 }

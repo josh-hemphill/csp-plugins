@@ -601,3 +601,35 @@ it('rejects stale authored local stylesheet integrity without touching the autho
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+it('keeps endpoints out of HTML and refuses to lose report-only headers', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'csp-http-only-'));
+	try {
+		const file = join(root, 'index.html');
+		const original = '<html><head></head></html>';
+		await writeFile(file, original);
+		const policy = join(root, 'policy.json');
+		await writeFile(
+			policy,
+			JSON.stringify({
+				CSP: { 'frame-ancestors': 'none' },
+				ReportOnly: { 'report-to': 'csp' },
+				ReportingEndpoints: { csp: 'https://example.org/reports' },
+			}),
+		);
+		const args = [cli, root, '--csp-policy-file', policy];
+		const bad = spawnSync(process.execPath, [...args, '--no-headers'], { encoding: 'utf8' });
+		expect(bad.status).not.toBe(0);
+		expect(bad.stderr).toContain('HTTP headers');
+		expect(await readFile(file, 'utf8')).toBe(original);
+		const ok = spawnSync(process.execPath, args, { encoding: 'utf8' });
+		expect(ok.status, ok.stderr).toBe(0);
+		expect(await readFile(file, 'utf8')).not.toMatch(/frame-ancestors|report-to|example.org/);
+		expect(JSON.parse(await readFile(join(root, 'csp-headers.json'), 'utf8'))).toMatchObject({
+			'Reporting-Endpoints': 'csp="https://example.org/reports"',
+			'Content-Security-Policy-Report-Only': 'report-to csp;',
+		});
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});

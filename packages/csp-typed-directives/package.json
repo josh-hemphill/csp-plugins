@@ -1,0 +1,40 @@
+{
+	"name": "csp-typed-directives",
+	"version": "2.0.0",
+	"description": "ES module migration entry for CSP Typed Directives",
+	"homepage": "https://github.com/josh-hemphill/csp-plugins/tree/main/packages/csp-typed-directives#readme",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/josh-hemphill/csp-plugins.git",
+		"directory": "packages/csp-typed-directives"
+	},
+	"files": [
+		"dist"
+	],
+	"type": "module",
+	"main": "./dist/index.mjs",
+	"types": "./dist/index.d.mts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.mts",
+			"import": "./dist/index.mjs"
+		},
+		"./csp.types": {
+			"types": "./dist/csp.types.d.mts",
+			"import": "./dist/csp.types.mjs"
+		}
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"build": "node build.mjs"
+	},
+	"dependencies": {
+		"@csp-plugins/typed-directives": "workspace:*"
+	},
+	"engines": {
+		"node": ">=22.13.0"
+	}
+}
