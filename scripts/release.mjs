@@ -188,7 +188,7 @@ async function main() {
 	const plan = { sha, packages: audit(dir, names) };
 	const manifest = join(dir, 'release.json');
 	const npm = (args) =>
-		execFileSync('npm', [...args, '--registry', registry], { stdio: 'inherit' });
+		execFileSync('npm', [...args, '--registry', registry], { cwd: dir, stdio: 'inherit' });
 	if (action === 'pack') {
 		for (const p of plan.packages)
 			npm([

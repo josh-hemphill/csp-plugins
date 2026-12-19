@@ -71,7 +71,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: |
-          npm install --global npm@11.21.0 --ignore-scripts
+          (cd "$RUNNER_TEMP" && npm install --global npm@11.21.0 --ignore-scripts)
           pnpm install --frozen-lockfile
           pnpm build:all
           node scripts/legacy-smoke.mjs
@@ -107,7 +107,7 @@ jobs:
         with:
           name: reviewed-packages
           path: ${{ runner.temp }}/artifacts
-      - run: npm install --global npm@11.21.0 --ignore-scripts
+      - run: (cd "$RUNNER_TEMP" && npm install --global npm@11.21.0 --ignore-scripts)
       - run: node scripts/release.mjs "$OPERATION" "$RUNNER_TEMP/artifacts"
         env:
           OPERATION: ${{ inputs.operation }}
