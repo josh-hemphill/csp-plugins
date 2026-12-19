@@ -85,3 +85,20 @@ it('keeps script-only tokens out of unrelated typed directives', () => {
 	for (const policy of [attr, style, frame])
 		expect(() => new CspDirectives(policy).getHeaders()).toThrow();
 });
+
+it('distinguishes full crypto tokens from similarly named hosts', () => {
+	expect(
+		new CspDirectives({
+			'script-src': ['nonce-cdn.example.org', 'sha256-images.example.org', 'nonce-abc=='],
+		}).getHeaders()['Content-Security-Policy'],
+	).toBe("script-src nonce-cdn.example.org sha256-images.example.org 'nonce-abc==';");
+});
+
+it.each([
+	{ 'form-action': 'nonce-abc' },
+	{ 'img-src': 'strict-dynamic' },
+	{ 'frame-ancestors': 'unsafe-inline' },
+	{ 'style-src': 'strict-dynamic' },
+])('rejects tokens outside their categories %o', (input) => {
+	expect(() => new CspDirectives(input as DirectivesObj).getHeaders()).toThrow(/Invalid value/);
+});

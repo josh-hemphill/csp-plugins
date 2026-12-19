@@ -118,7 +118,21 @@ function token(name: DirectiveName, value: string): string {
 		throw invalid();
 	if (value === 'inline-speculation-rules' && !directiveMap[name].includes('scriptKeywords'))
 		throw invalid();
-	const crypto = validCrypto.some((prefix) => value.startsWith(prefix + '-'));
+	const crypto = validCrypto.some(
+		(prefix) =>
+			value.startsWith(prefix + '-') &&
+			/^[a-z0-9+/_-]+={0,2}$/i.test(value.slice(prefix.length + 1)),
+	);
+	const categories = directiveMap[name];
+	if (crypto && !categories.includes('cryptoSource')) throw invalid();
+	if (actionSource.some((item) => item === value) && !categories.includes('actionSource'))
+		throw invalid();
+	if (
+		categories.includes('navigationSource') &&
+		keywords.has(value) &&
+		!['self', 'none'].includes(value)
+	)
+		throw invalid();
 	if (
 		name === 'fenced-frame-src' &&
 		!['self', 'none', '*'].includes(value) &&

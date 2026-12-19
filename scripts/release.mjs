@@ -120,7 +120,12 @@ export function preflight(plan, approval, action, now = Date.now()) {
 			typeof grant.previousLatest === 'string' && grant.previousLatest,
 			'Bootstrap required ' + p.name,
 		);
-		if (action === 'promote') assert.equal(grant.smokePassed, true);
+		assert.equal(grant.previousTags.latest, grant.previousLatest);
+		if (action === 'promote') {
+			assert.equal(grant.smokePassed, true);
+			assert.equal(grant.provenanceSha, plan.sha);
+			assert.equal(grant.provenanceRepository, approval.repository);
+		}
 	}
 }
 async function metadata(name) {
@@ -137,6 +142,10 @@ export async function release(plan, approval, action, read, write, pause = delay
 		const tags = data['dist-tags'];
 		const old = approval.packages[p.name].previousLatest;
 		const current = data.versions[p.version];
+		const expected = { ...approval.packages[p.name].previousTags };
+		if (tags.next === p.version) expected.next = p.version;
+		if (action === 'promote' && tags.latest === p.version) expected.latest = p.version;
+		assert.deepEqual(tags, expected, 'Unexpected tag drift ' + p.name);
 		assert(
 			tags.latest === old || (action === 'promote' && tags.latest === p.version),
 			'Unexpected latest ' + p.name,
@@ -219,7 +228,11 @@ async function main() {
 			!process.env.NODE_AUTH_TOKEN &&
 			!process.env.NPM_TOKEN,
 	);
-	await release(plan, JSON.parse(process.env.RELEASE_APPROVAL), action, metadata, (p, mode) => {
+	const approval = JSON.parse(process.env.RELEASE_APPROVAL);
+	assert(process.env.GITHUB_RUN_ID && process.env.GITHUB_RUN_ATTEMPT);
+	assert.equal(approval.runId, process.env.GITHUB_RUN_ID);
+	assert.equal(approval.runAttempt, process.env.GITHUB_RUN_ATTEMPT);
+	await release(plan, approval, action, metadata, (p, mode) => {
 		const file = join(dir, p.file);
 		assert.equal(integrity(file), p.integrity);
 		npm(

@@ -5,21 +5,27 @@ import { migrate } from './migrate-vite.mjs';
 const config = "import csp from 'vite-plugin-csp'; const plugins=[csp(";
 const options = "{onDev:'skip',hashEnabled:{'style-src-attr':false,'script-src-attr':false}}";
 test('preserve explicit policies, arity and hash defaults', () => {
-	const result = migrate(config + "{'script-src':'self'}," + options + ')]');
+	const result = migrate(config + "{'script-src':'self','style-src':'self'}," + options + ')]');
 	assert.match(result, /@csp-plugins\/unplugin\/vite/);
 	assert.match(result, /"hashAlgorithm": "sha384"/);
 	assert.match(result, /"script-src": "self"/);
 	assert.match(
-		migrate(config + options.slice(0, -1) + ',policy:{},inject:false})]'),
+		migrate(
+			config +
+				options.slice(0, -1) +
+				",policy:{'script-src':'self','style-src':'self'},inject:false})]",
+		),
 		/"injectMetaTag": false/,
 	);
 });
 test('never silently convert ambiguous legacy calls', () => {
+	assert.throws(() => migrate("const csp=require('vite-plugin-csp');csp()"), /Keep v1/);
 	for (const args of [
 		'',
 		'{}',
 		'{},{}',
 		'policy,{}',
+		'{},' + options,
 		'[],{}',
 		'{processFn:"nginx"}',
 		'{enabled:false}',

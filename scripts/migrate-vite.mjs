@@ -41,6 +41,8 @@ function translate(args) {
 	const policy = args.length === 2 ? args[0] : options.policy;
 	if (!policy || Array.isArray(policy) || typeof policy !== 'object')
 		manual('Supply an explicit policy object and review tuples manually');
+	if (!policy['script-src'] || !policy['style-src'])
+		manual('Review implicit script and style defaults');
 	if (options.onDev !== 'skip') manual('Review onDev before switching to build-only mode');
 	const flags = options.hashEnabled;
 	if (

@@ -35,6 +35,8 @@ For each protected dispatch supply the environment variable RELEASE_APPROVAL as 
 ```json
 {
   "action": "next",
+  "runId": "GitHub run ID as a string",
+  "runAttempt": "GitHub run attempt as a string",
   "sha": "full candidate SHA",
   "owner": "maintainer",
   "reviewer": "second reviewer",
@@ -50,7 +52,8 @@ For each protected dispatch supply the environment variable RELEASE_APPROVAL as 
       "validated": false,
       "createdAt": "ISO timestamp",
       "integrity": "sha512 digest from release.json",
-      "previousLatest": "verified prior tag"
+      "previousLatest": "verified prior tag",
+      "previousTags": { "latest": "verified prior tag" }
     }
   }
 }
@@ -58,6 +61,6 @@ For each protected dispatch supply the environment variable RELEASE_APPROVAL as 
 
 ## Publication and recovery
 
-Only after a separate release decision dispatch next. Record every prior tag and digest. Compare all package identities and the artifact manifest with the approved run before allowing the protected job. Verify provenance against the repository and commit and test exact-version installs before promotion. Confirm default installs have not changed. Promotion needs a separate dispatch with action promote, a fresh approval and smokePassed true on every package. Follow dependency order with bridges last.
+Only after a separate release decision dispatch next. Record every prior tag in previousTags and save each digest. Bind the record to the current workflow run and attempt while the protected job awaits review. Compare all package identities and the artifact manifest with the approved run before allowing the protected job. Verify provenance against the repository and commit and test exact-version installs before promotion. Confirm default installs have not changed. Promotion needs a separate dispatch with action promote, a fresh approval and smokePassed true on every package. For each archive independently inspect the npm provenance statement and record its source in provenanceRepository and provenanceSha. The job compares those attestations to the approved repository and commit. It does not authenticate the statements itself. Follow dependency order with bridges last.
 
 On authorization failure, unexpected tags, delayed visibility beyond five minutes or digest mismatch, stop dependent jobs. Preserve receipts and reconcile with fresh registry reads. Resume only matching versions and verified permissions. Restore previously recorded safe tags with separate authorization. For a new name without a safe prior version arrange an approved patch and advisory. Never overwrite an immutable version. No automatic deprecation, Git push or JSR publication.

@@ -7,9 +7,6 @@ packages:
 # Add deps with: pnpm add <pkg> --save-catalog-name <build|dev|...>
 catalogMode: strict
 verifyDepsBeforeRun: install
-injectWorkspacePackages: true
-syncInjectedDepsAfterScripts:
-  - build
 
 catalogs:
   build:

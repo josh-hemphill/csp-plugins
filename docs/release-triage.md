@@ -9,3 +9,9 @@ Refresh the [pull requests](https://github.com/josh-hemphill/csp-plugins/pulls) 
 | latest | #36 flatted, #37 picomatch, #38 handlebars, #39 lodash | Earlier checks passed. Refresh the advisory and dependency path on the legacy line and retest there. Do not merge legacy lockfiles into main. |
 
 Keep [issue 1](https://github.com/josh-hemphill/csp-plugins/issues/1) open. Track nonce ownership in the [RFC](ssr-nonces-rfc.md). Evaluate external source warnings, static analysis of JavaScript strings and multiple hashing algorithms separately. Keep [issue 2](https://github.com/josh-hemphill/csp-plugins/issues/2) open pending confirmation against the reporter's module paths. Exercise nested HTML, base URL, CSS and script fixtures and record performance before claiming resolution.
+
+## Dependency paths
+
+At legacy commit `52dc2a254214ec7d211b70f37245a1e9a19a783d`, run `npm ls --package-lock-only --all shell-quote rollup minimatch flatted picomatch handlebars lodash`. The legacy lock resolves shell-quote 1.7.2 through npm-run-all, Rollup 2.74.1 through Vite 2.9.9, and minimatch 3.0.4 through npm-run-all with additional 3.1.2, 5.0.1 and 5.1.0 resolutions. It resolves flatted 3.2.2 through flat-cache, picomatch 2.3.1 through Rollup plugin utilities, handlebars 4.7.7 through conventional-changelog-writer and lodash 4.17.21 through commitlint.
+
+On the candidate run `pnpm why -r shell-quote rollup minimatch flatted picomatch handlebars lodash terser vite`. Check the separate paths through cspell, TypeDoc and Markdown tooling. A version match alone does not establish runtime exposure.

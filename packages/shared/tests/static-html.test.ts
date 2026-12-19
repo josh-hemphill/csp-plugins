@@ -20,3 +20,18 @@ it('respects explicit asset exclusions while preserving authored CSP', async () 
 	expect(result.html).toBe(html);
 	expect(readAsset).not.toHaveBeenCalled();
 });
+
+it.each(['cli', 'vite'] as const)(
+	'rejects authored meta that would mask %s processor restrictions',
+	async (owner) => {
+		await expect(
+			processStaticHtml(
+				`<html><head><meta http-equiv="Content-Security-Policy" content="default-src 'self'"></head></html>`,
+				'/index.html',
+				{ baseDirectives: { CSP: { 'frame-ancestors': 'none' } } },
+				async () => undefined,
+				{ owner },
+			),
+		).rejects.toThrow(/conflicts/);
+	},
+);

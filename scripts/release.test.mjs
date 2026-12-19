@@ -29,6 +29,9 @@ function fixture() {
 			integrity: name,
 			validated: true,
 			previousLatest: '1.0.0',
+			previousTags: { latest: '1.0.0' },
+			provenanceSha: plan.sha,
+			provenanceRepository: approval.repository,
 			evidence: 'reviewed',
 		};
 		state[name] = { 'dist-tags': { latest: '1.0.0' }, versions: {} };
@@ -108,5 +111,75 @@ test('stop on unexpected latest or digest and on revoked permissions', async () 
 			}),
 		);
 		assert.equal(f.calls.length, 1);
+	}
+});
+
+test('wait for delayed reads and reject drift on any other tag', async () => {
+	const f = fixture();
+	let stale,
+		pauses = 0;
+	await release(
+		f.plan,
+		f.approval,
+		'next',
+		(name) => stale ?? f.state[name],
+		(p, a) => {
+			stale = structuredClone(f.state[p.name]);
+			f.write(p, a);
+		},
+		async () => {
+			stale = undefined;
+			pauses++;
+		},
+	);
+	assert.equal(pauses, f.plan.packages.length);
+	f.state[f.plan.packages.at(-1).name]['dist-tags'].beta = 'other';
+	await assert.rejects(f.run(), /tag drift/);
+});
+test('promotion requires independent provenance identity checks', async () => {
+	const f = fixture();
+	await f.run();
+	f.approval.action = 'promote';
+	for (const grant of Object.values(f.grants)) grant.smokePassed = true;
+	for (const key of ['provenanceSha', 'provenanceRepository']) {
+		const last = Object.values(f.grants).at(-1);
+		const original = last[key];
+		last[key] = 'wrong';
+		await assert.rejects(f.run());
+		last[key] = original;
+		assert.equal(f.calls.length, f.plan.packages.length);
+	}
+});
+test('rehearse both bootstrap outcomes and owner-directed recovery in memory', async () => {
+	for (const forced of [false, true]) {
+		const f = fixture();
+		for (const p of f.plan.packages) {
+			const tags = { bootstrap: '2.0.0-rc.1' };
+			if (forced) tags.latest = tags.bootstrap;
+			f.state[p.name]['dist-tags'] = tags;
+			f.grants[p.name].previousTags = structuredClone(tags);
+			f.grants[p.name].previousLatest = tags.latest;
+		}
+		if (!forced) {
+			await assert.rejects(f.run(), /Bootstrap required/);
+			assert.deepEqual(f.calls, []);
+			continue;
+		}
+		await f.run();
+		f.approval.action = 'promote';
+		for (const grant of Object.values(f.grants)) grant.smokePassed = true;
+		await assert.rejects(
+			f.run((p, a) => {
+				if (f.calls.length === f.plan.packages.length + 1) throw new Error('revoked');
+				f.write(p, a);
+			}),
+			/revoked/,
+		);
+		const first = f.plan.packages[0].name;
+		assert.equal(f.state[first]['dist-tags'].latest, version);
+		// Simulate a separately approved restoration, never issue registry commands.
+		f.state[first]['dist-tags'].latest = f.grants[first].previousLatest;
+		for (const data of Object.values(f.state))
+			assert.equal(data['dist-tags'].latest, '2.0.0-rc.1');
 	}
 });

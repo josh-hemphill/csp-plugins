@@ -48,6 +48,60 @@ try {
 		tarballs.set(file, await readFile(path));
 		manifests.set(name, { name, 'dist-tags': { latest: version }, versions: { [version]: m } });
 	}
+	for (const [host, range] of Object.entries({
+		webpack: '5.110.3',
+		rollup: '4.63.1',
+		esbuild: '0.28.2',
+	})) {
+		const cwd = await mkdtemp(join(tmpdir(), 'csp-host-'));
+		try {
+			await writeFile(
+				join(cwd, 'package.json'),
+				JSON.stringify({
+					private: true,
+					dependencies: {
+						'@csp-plugins/unplugin': '2.0.0',
+						[host]: range,
+						'@types/node': '24.13.4',
+					},
+				}),
+			);
+			await exec(
+				'npm',
+				['install', '--ignore-scripts', '--no-audit', '--no-fund', '--registry=' + url],
+				{ cwd, timeout: 180000 },
+			);
+			const spec = '@csp-plugins/unplugin/' + host;
+			await writeFile(join(cwd, 'host.mts'), "import plugin from '" + spec + "'; plugin();");
+			await exec(
+				process.execPath,
+				[
+					resolve('node_modules/typescript/bin/tsc'),
+					'--strict',
+					'--noEmit',
+					'--target',
+					'esnext',
+					'--module',
+					'nodenext',
+					'--types',
+					'node',
+					'host.mts',
+				],
+				{ cwd },
+			).catch((error) => {
+				console.error(error.stdout);
+				throw error;
+			});
+			await exec(
+				process.execPath,
+				['--input-type=module', '-e', "import plugin from '" + spec + "'; plugin();"],
+				{ cwd },
+			);
+			console.log(host, range, 'standalone host passed');
+		} finally {
+			await rm(cwd, { recursive: true, force: true });
+		}
+	}
 	for (const client of ['npm', 'pnpm']) {
 		const cwd = await mkdtemp(join(tmpdir(), 'csp-consumer-'));
 		try {

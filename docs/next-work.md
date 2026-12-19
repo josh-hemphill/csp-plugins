@@ -10,7 +10,7 @@ Do **not** reopen these unless something is broken:
 | Tool | Choice | Why |
 | --- | --- | --- |
 | Node | **24** local (`.node-version`); CI **22 / 24 / 26**; `engines.node` `>=22.13` | 22 Maintenance LTS, 24 Active LTS, 26 Current (LTS 2026-10-28). |
-| pnpm | **12.4.1** (`packageManager` pin) | Rust CLI; named catalogs + injected workspace packages. `catalogMode: strict` only gates the default catalog — add deps with `pnpm add <pkg> --save-catalog-name <name>`. Install from `latest-12` until npm `latest` moves. |
+| pnpm | **12.4.1** (`packageManager` pin) | Rust CLI; named catalogs and linked workspace packages. `catalogMode: strict` only gates the default catalog — add deps with `pnpm add <pkg> --save-catalog-name <name>`. Install from `latest-12` until npm `latest` moves. |
 | CI orchestrator | **GitHub Actions** + [`pnpm/setup@v2`](https://github.com/pnpm/setup) | Installs `packageManager`. Node version comes from the job matrix (`runtime: node@22/24/26`), not from `devEngines.runtime`. |
 | Monorepo runner | **pnpm `-r` / `--filter`** | Default pipeline is four packages. Playground and `e2e-tests/test-app` are extra workspace members. Turbo/Nx/moon are extra moving parts. |
 | Lint | **OxLint** + **oxfmt** (not type-aware yet) | Same oxc family as obuild. Type-aware lint needs TypeScript 7 / `oxlint-tsgolint`. |

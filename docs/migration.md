@@ -48,7 +48,7 @@ After building the workspace, preview a conversion without executing the old con
 node scripts/migrate-vite.mjs path/to/vite.config.ts
 ```
 
-The tool prints a proposed config to stdout. Review the diff before replacing your config. It accepts literal policy objects, one- or two-argument calls, explicit `onDev: 'skip'`, and both attribute hash switches explicitly disabled. It maps `inject` and `hashingMethod` and stops on dynamic or unsupported inputs.
+The tool prints a proposed config to stdout. Review the diff before replacing your config. It accepts literal policy objects with explicit script-src and style-src values, one- or two-argument calls, explicit `onDev: 'skip'`, and both attribute hash switches explicitly disabled. It maps `inject` and `hashingMethod` and stops on dynamic or unsupported inputs.
 
 | Legacy setting | Review action |
 | --- | --- |
