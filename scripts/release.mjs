@@ -30,7 +30,7 @@ export function packages(bridge = 'no') {
 const integrity = (file) =>
 	'sha512-' + createHash('sha512').update(readFileSync(file)).digest('base64');
 
-export function audit(dir, names) {
+export function audit(dir, names, expectedVersion = version) {
 	const files = readdirSync(dir).filter((f) => f.endsWith('.tgz'));
 	assert.equal(files.length, names.length, 'Archive count');
 	const seen = new Map();
@@ -51,7 +51,7 @@ export function audit(dir, names) {
 			names.includes(m.name) &&
 				!seen.has(m.name) &&
 				!m.private &&
-				m.version === version &&
+				m.version === expectedVersion &&
 				m.publishConfig?.access === 'public',
 			'Unexpected package ' + m.name,
 		);
@@ -61,7 +61,7 @@ export function audit(dir, names) {
 				assert(
 					names.includes(name) &&
 						names.indexOf(name) < names.indexOf(m.name) &&
-						range === version,
+						range === expectedVersion,
 					'Broken dependency ' + name,
 				);
 		}
@@ -83,7 +83,12 @@ export function audit(dir, names) {
 			);
 			if (entry === 'package/dist/cli.mjs') assert(source.startsWith('#!/usr/bin/env node'));
 		}
-		seen.set(m.name, { name: m.name, version, file, integrity: integrity(path) });
+		seen.set(m.name, {
+			name: m.name,
+			version: expectedVersion,
+			file,
+			integrity: integrity(path),
+		});
 	}
 	return names.map((n) => seen.get(n));
 }
@@ -134,11 +139,12 @@ export function preflight(plan, approval, action, now = Date.now()) {
 		}
 	}
 }
-async function metadata(name) {
+export async function metadata(name, allowMissing = false) {
 	const response = await fetch(registry + '/' + encodeURIComponent(name), {
 		cache: 'no-store',
 		signal: AbortSignal.timeout(15000),
 	});
+	if (allowMissing && response.status === 404) return null;
 	assert(response.ok, 'Missing registry baseline ' + name);
 	return response.json();
 }

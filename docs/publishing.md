@@ -69,3 +69,39 @@ On authorization failure, unexpected tags, delayed visibility beyond five minute
 ## Recover one default tag
 
 Freeze downstream releases and obtain separate recovery approval. Use recover for a single target whose latest moved to this candidate. Set previousLatest to the saved safe version and previousTags to the expected complete tag map after restoration, retaining other tags unchanged. Supply restoreApproved true and restoreIntegrity from that saved release. Review the package and all permissions again. The job checks both digests, refuses unrelated tag drift, restores latest once, and verifies the registry and clean installs. Repeat with separate approvals in reverse dependency order where needed. If the first publication left latest absent, stop and separately approve establishing a safe default after testing that exact prerelease. Recovery cannot create a missing baseline or remove a tag.
+
+## First release rehearsal
+
+The owner confirmed control of the npm scope. Check npm membership and 2FA again before release. GitHub must have an independent reviewer available for the protected environment. A sole maintainer cannot approve their own deployment with self-review prevention enabled. Arrange this before starting the two-day window.
+
+Use the verify dispatch on main with the bridge disabled. It uploads separate reviewed-packages and bootstrap-candidate artifacts without publish permissions. The latter contains seven public-ready 2.0.0-rc.1 archives and bootstrap.json. From a clean Linux checkout with GNU tar and the tools listed above, reproduce both sets locally.
+
+```bash
+set -euo pipefail
+export APPROVE_TYPED_BRIDGE=no
+stable=$(mktemp -d)
+candidate=$(mktemp -d)
+pnpm install --frozen-lockfile
+pnpm build:all
+node scripts/release.mjs pack "$stable"
+node scripts/bootstrap.mjs prepare "$stable" "$candidate"
+sha256sum "$candidate/bootstrap.json"
+```
+
+Preparation repacks the audited stable files with prerelease manifest versions and exact internal pins. Compiled code stays identical, including the core user agent version. All seven dry runs and isolated npm and pnpm installs must pass before the manifest is written. Compare the SHA and archive digests with the verify artifact and keep the independently reviewed manifest digest outside the artifact directory. Never run the publishing step from CI.
+
+### Separately authorized first publication
+
+Only after approval of the exact artifacts, public exposure, recovery owner and 2FA plan, use an interactive npm login with npm 11.21.0. Run `node scripts/bootstrap.mjs publish "$candidate" "$approvedDigest"` from the reviewed main checkout. This is a **live public operation**. The guided session checks the registry, requests confirmation for each new name and invokes npm with scripts disabled. npm may prompt separately for authentication. The bootstrap tag can also become the default. The tool requires both bootstrap and latest to identify the reviewed prerelease, verifies both installation paths, and waits for confirmation of each trusted publisher before continuing. Only confirm after completing the settings in the authorization section.
+
+On interruption inspect npm before restarting with the same manifest and digest. The tool rechecks already published packages in dependency order and skips their writes. It refuses gaps, extra versions, changed digests and unexpected tags. For missing latest, independently verify the exact installation and obtain separate approval for establishing the safe default. Never restart after an ambiguous write until registry visibility is resolved. Reserve 2.0.0 for the protected next and promote operations.
+
+### Generate a stable approval draft
+
+Use the reviewed-packages artifact for the current protected run and the same clean SHA. With the run awaiting approval, supply the actual operation, run ID, attempt and target.
+
+```bash
+node scripts/bootstrap.mjs draft "$stable" next "$runId" "$attempt" @csp-plugins/typed-directives > "$stable/approval.json"
+```
+
+Keep the draft outside the checkout. The draft reads the live registry and fills in digests and observed tags. Verify these against saved receipts. For recovery use the saved safe tags in place of the observed tags. New names have no baseline until bootstrap completes. All grants and approval flags start disabled. Follow the authorization record requirements above and set RELEASE_APPROVAL only for that specific deployment. Never store credentials in this file.
