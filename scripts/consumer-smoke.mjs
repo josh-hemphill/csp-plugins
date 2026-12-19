@@ -8,11 +8,12 @@ import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { audit, packages } from './release.mjs';
+import { audit, packages, version } from './release.mjs';
 
 const dir = resolve(process.argv[2]);
 const bridge = process.env.APPROVE_TYPED_BRIDGE;
-const artifacts = audit(dir, packages(bridge));
+const expectedVersion = process.argv[3] ?? version;
+const artifacts = audit(dir, packages(bridge), expectedVersion);
 const exec = promisify(execFile);
 const manifests = new Map();
 const tarballs = new Map();
@@ -60,7 +61,7 @@ try {
 				JSON.stringify({
 					private: true,
 					dependencies: {
-						'@csp-plugins/unplugin': '2.0.0',
+						'@csp-plugins/unplugin': expectedVersion,
 						[host]: range,
 						'@types/node': '24.13.4',
 					},
@@ -129,7 +130,7 @@ try {
 			await run(client, 'install', '--ignore-scripts', '--registry=' + url);
 			const imports = [];
 			for (const [name, m] of manifests) {
-				for (const path of Object.keys(m.versions['2.0.0'].exports)) {
+				for (const path of Object.keys(m.versions[expectedVersion].exports)) {
 					const spec = name + path.slice(1);
 					await run(
 						process.execPath,

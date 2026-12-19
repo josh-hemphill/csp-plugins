@@ -19,8 +19,8 @@ function fixture() {
 		workflow: 'release.yml',
 		repository: 'josh-hemphill/csp-plugins',
 		environment: 'npm-release',
-		owner: 'owner',
-		reviewer: 'reviewer',
+		owner: 'josh-hemphill',
+		reviewer: 'josh-hemphill',
 		checkedAt: new Date().toISOString(),
 		packages: grants,
 	};
@@ -73,7 +73,10 @@ test('invalid evidence stops the entire batch before writes', async () => {
 		{ environment: 'other' },
 		{ sha: 'changed' },
 		{ checkedAt: '2000-01-01' },
-		{ owner: 'reviewer' },
+		{ owner: '' },
+		{ reviewer: '' },
+		{ owner: 'someone-else', reviewer: 'someone-else' },
+		{ reviewer: 'someone-else' },
 	]) {
 		const f = fixture();
 		Object.assign(f.approval, change);
