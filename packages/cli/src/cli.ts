@@ -328,6 +328,12 @@ export class CliProcessor {
 		await this.applyPolicyFile();
 		const collectHeaders = generateHeaders !== false || emit.length > 0;
 		if (!collectHeaders && processHTML === false) throw new Error('No CSP output configured');
+		// Check the effective delivery policy even when discovery finds no HTML.
+		this.cspProcessor = new CSPProcessor({
+			...this.options.cspOptions,
+			generateHeaders: collectHeaders,
+			injectMetaTag: processHTML !== false && this.options.cspOptions.injectMetaTag !== false,
+		});
 		const files = new Map<string, string>();
 		const root = await realpath(inputDir);
 		await this.collectFiles(inputDir, outputDir, files, root, new Set());

@@ -143,3 +143,20 @@ it('documents only MIME types for plugin-types', () => {
 	// @ts-expect-error Plugin types require a MIME type
 	expect(() => new CspDirectives({ 'plugin-types': 'none' }).getHeaders()).toThrow();
 });
+
+it('validates report-uri paths in both policies and excludes them from meta', () => {
+	for (const path of ['/reports', '?report=1', '#reports', '\\reports'] as const) {
+		const policy = { 'report-uri': path };
+		const builder = new CspDirectives(policy, [], policy);
+		expect(builder.getMetaPolicy()).toBe('');
+		expect(builder.getHeaders()).toMatchObject({
+			'Content-Security-Policy': 'report-uri ' + path + ';',
+			'Content-Security-Policy-Report-Only': 'report-uri ' + path + ';',
+		});
+	}
+	for (const value of ['reports', 'self', '/a b', '/a;', '/a\r\n', ['/reports']]) {
+		const policy = { 'report-uri': value } as DirectivesObj;
+		expect(() => new CspDirectives(policy).getHeaders()).toThrow(/report-uri/);
+		expect(() => new CspDirectives({}, [], policy).getHeaders()).toThrow(/report-uri/);
+	}
+});

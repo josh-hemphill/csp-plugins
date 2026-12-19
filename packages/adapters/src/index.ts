@@ -333,21 +333,17 @@ export function mergeStaticHeaders(
 						!/^\/[\w.%/-]*$/.test(source),
 				);
 				const hasReferrerPolicy = overlaps.some((item) => item.name === 'referrer-policy');
-				const hasReporting = overlaps.some((item) => item.name === 'report-to');
+
 				if (
 					hasReferrerPolicy &&
 					effective['Referrer-Policy'] === 'strict-origin-when-cross-origin'
 				)
 					delete effective['Referrer-Policy'];
-				if (
-					(hasReferrerPolicy && effective['Referrer-Policy']) ||
-					(hasReporting && effective['Report-To']) ||
-					(overlaps.some((item) => item.name === 'reporting-endpoints') &&
-						effective['Reporting-Endpoints'])
-				) {
-					throw new Error(
-						'An existing Referrer-Policy or Report-To header conflicts with the requested policy',
-					);
+				for (const name of ['Referrer-Policy', 'Report-To', 'Reporting-Endpoints'] as const) {
+					if (effective[name] && overlaps.some((item) => item.name === name.toLowerCase()))
+						throw new Error(
+							'An existing ' + name + ' header conflicts with the requested policy',
+						);
 				}
 				return [
 					source,

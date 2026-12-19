@@ -404,5 +404,5 @@ it('propagates Reporting-Endpoints through each output format', () => {
 			'/*\n  Reporting-Endpoints: other="https://example.org/a"\n',
 			headers,
 		),
-	).toThrow();
+	).toThrow(/Reporting-Endpoints/);
 });

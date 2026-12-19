@@ -78,7 +78,7 @@ jobs:
           node scripts/http-smoke.mjs
           node scripts/speculation-smoke.mjs
           node scripts/release.mjs pack "$RUNNER_TEMP/artifacts"
-          if [ "$APPROVE_TYPED_BRIDGE" = no ]; then node scripts/pack-failure-smoke.mjs "$RUNNER_TEMP/artifacts"; fi
+          node scripts/pack-failure-smoke.mjs "$RUNNER_TEMP/artifacts"
           node scripts/consumer-smoke.mjs "$RUNNER_TEMP/artifacts"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:

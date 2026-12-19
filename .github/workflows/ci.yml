@@ -27,8 +27,8 @@ jobs:
           - '24'
           - '26'
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/setup@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
         with:
           runtime: node@${{ matrix.node }}
           cache: true
@@ -56,7 +56,7 @@ jobs:
         run: pnpm docs:api
       - name: Upload coverage artifact
         if: matrix.node == '24' && !cancelled()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: coverage-report
           path: |
@@ -68,7 +68,7 @@ jobs:
           matrix.node == '24' &&
           (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         continue-on-error: true
-        uses: actions/upload-code-coverage@v1
+        uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52 # v1
         with:
           file: coverage/cobertura-coverage.xml
           language: TypeScript

@@ -3,6 +3,9 @@
 	"version": "2.0.0",
 	"description": "ES module migration entry for CSP Typed Directives",
 	"homepage": "https://github.com/josh-hemphill/csp-plugins/tree/main/packages/csp-typed-directives#readme",
+	"bugs": {
+		"url": "https://github.com/josh-hemphill/csp-plugins/issues"
+	},
 	"license": "MIT",
 	"repository": {
 		"type": "git",

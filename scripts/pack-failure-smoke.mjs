@@ -3,14 +3,20 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-const d = mkdtempSync(join(tmpdir(), 'fault-'));
+
+import { packages as packageNames } from './release.mjs';
 const src = process.argv[2];
 assert(src?.startsWith('/'));
 const packages = JSON.parse(readFileSync(join(src, 'release.json'))).packages;
+const expected = packageNames(process.env.APPROVE_TYPED_BRIDGE);
+assert.deepEqual(
+	packages.map((p) => p.name),
+	expected,
+);
 for (const item of packages) {
-	assert(/^@csp-plugins\/[a-z-]+$/.test(item.name));
 	assert(/^[a-z0-9.-]+\.tgz$/.test(item.file));
 }
+const d = mkdtempSync(join(tmpdir(), 'fault-'));
 try {
 	for (const [cmd, body] of Object.entries({
 		pnpm:
@@ -59,7 +65,7 @@ try {
 		if (!fail) {
 			assert(!error, error?.stderr.toString());
 			max = calls.length;
-			assert.equal(calls.filter((x) => x === 'npm').length, 7);
+			assert.equal(calls.filter((x) => x === 'npm').length, expected.length);
 			assert(existsSync(join(out, 'release.json')));
 		} else {
 			assert(error?.stderr.toString().includes('status: 23'));

@@ -9,6 +9,7 @@ import type {
 import {
 	actionSource,
 	baseSources,
+	httpDelineators,
 	directiveMap,
 	directiveValuesByCategory,
 	referrerHeaderOptions,
@@ -115,8 +116,10 @@ function token(name: DirectiveName, value: string): string {
 		case 'plugin-types':
 			if (!/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(value)) throw invalid();
 			return value;
-		case 'report-to':
 		case 'report-uri':
+			if (!httpDelineators.some((prefix) => value.startsWith(prefix))) throw invalid();
+			return value;
+		case 'report-to':
 			return value;
 	}
 	if (value === 'wasm-unsafe-eval' && !directiveMap[name].includes('wasmKeywords'))
@@ -173,6 +176,8 @@ function serialize(policy: Directives, meta = false): string {
 			result.push(name + ';');
 			continue;
 		}
+		if (name === 'report-uri' && typeof value !== 'string')
+			throw new TypeError('Invalid value for report-uri');
 		const values = Array.isArray(value) ? value : [value];
 		if (!values.length) {
 			throw new Error('Empty directive list for ' + name + ' requires explicit policy');

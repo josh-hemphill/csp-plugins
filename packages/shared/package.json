@@ -3,6 +3,9 @@
 	"version": "2.0.0",
 	"description": "Static CSP manifest and asset helpers",
 	"homepage": "https://github.com/josh-hemphill/csp-plugins/tree/main/packages/shared#readme",
+	"bugs": {
+		"url": "https://github.com/josh-hemphill/csp-plugins/issues"
+	},
 	"license": "MIT",
 	"repository": {
 		"type": "git",

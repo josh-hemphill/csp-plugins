@@ -186,18 +186,24 @@ test('rehearse both bootstrap outcomes and owner-directed recovery in memory', a
 		grant.restoreIntegrity = 'prior-digest';
 		f.state[first].versions[grant.previousLatest] = { dist: { integrity: 'prior-digest' } };
 		const restores = [];
+		let stale;
+		let pauses = 0;
 		const recover = () =>
 			release(
 				f.plan,
 				f.approval,
 				'recover',
-				(name) => f.state[name],
+				(name) => stale ?? f.state[name],
 				(p, mode, to) => {
 					assert.equal(mode, 'recover');
 					restores.push([p.name, to]);
+					stale = structuredClone(f.state[p.name]);
 					f.state[p.name]['dist-tags'].latest = to;
 				},
-				undefined,
+				async () => {
+					pauses++;
+					stale = undefined;
+				},
 				(p, data) => assert.equal(data['dist-tags'].latest, p.version),
 			);
 		await assert.rejects(recover(), /Unapproved restoration/);
@@ -209,7 +215,12 @@ test('rehearse both bootstrap outcomes and owner-directed recovery in memory', a
 		await assert.rejects(recover());
 		assert.deepEqual(restores, []);
 		grant.restoreIntegrity = 'prior-digest';
+		f.state[first]['dist-tags'].beta = 'unexpected';
+		await assert.rejects(recover());
+		assert.deepEqual(restores, []);
+		delete f.state[first]['dist-tags'].beta;
 		await recover();
+		assert.equal(pauses, 1);
 		await recover();
 		assert.deepEqual(restores, [[first, '2.0.0-rc.1']]);
 		for (const data of Object.values(f.state))

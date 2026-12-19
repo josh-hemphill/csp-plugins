@@ -3,6 +3,9 @@
 	"version": "2.0.0",
 	"description": "Static CSP processor and hosting configuration generator",
 	"homepage": "https://github.com/josh-hemphill/csp-plugins/tree/main/packages/cli#readme",
+	"bugs": {
+		"url": "https://github.com/josh-hemphill/csp-plugins/issues"
+	},
 	"license": "MIT",
 	"repository": {
 		"type": "git",

@@ -671,3 +671,36 @@ it('rejects mixed or unknown policy fields before output and retains wrapped res
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+it('validates directives and HTTP delivery even in a directory without HTML', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'csp-empty-'));
+	try {
+		const policy = join(root, 'policy.json');
+		for (const [input, expected] of [
+			[{ 'report-uri': 'invalid' }, 'report-uri'],
+			[{ 'frame-ancestors': 'none' }, 'HTTP headers'],
+			[{ ReportOnly: { 'report-uri': 'bad' } }, 'report-uri'],
+		] as const) {
+			await writeFile(policy, JSON.stringify(input));
+			const result = spawnSync(
+				process.execPath,
+				[cli, root, '--csp-policy-file', policy, '--no-headers'],
+				{ encoding: 'utf8' },
+			);
+			expect(result.status).not.toBe(0);
+			expect(result.stderr).toContain(expected);
+			await expect(readFile(join(root, 'csp-headers.json'))).rejects.toMatchObject({
+				code: 'ENOENT',
+			});
+		}
+		await writeFile(policy, JSON.stringify({ 'default-src': 'none' }));
+		const ok = spawnSync(
+			process.execPath,
+			[cli, root, '--csp-policy-file', policy, '--no-headers'],
+			{ encoding: 'utf8' },
+		);
+		expect(ok.status, ok.stderr).toBe(0);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
