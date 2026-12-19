@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -70,7 +70,6 @@ describe('cspVitePlugin HTML and headers', () => {
 
 it('keys multi-page headers by final HTML path and resets them on rebuild', async () => {
 	const { createHash } = await import('node:crypto');
-	const { rm } = await import('node:fs/promises');
 	const root = await mkdtemp(join(tmpdir(), 'csp-vite-mpa-'));
 	const plugin = cspVitePlugin();
 	const index = join(root, 'index.html');
@@ -122,7 +121,7 @@ it('keys multi-page headers by final HTML path and resets them on rebuild', asyn
 
 it('hashes assets copied from Vite public and protects its header file', async () => {
 	const { createHash } = await import('node:crypto');
-	const { mkdir, rm, symlink } = await import('node:fs/promises');
+	const { mkdir, symlink } = await import('node:fs/promises');
 	const root = await mkdtemp(join(tmpdir(), 'csp-vite-public-'));
 	const publicDir = join(root, 'public');
 	await mkdir(publicDir);
@@ -161,7 +160,6 @@ it('hashes assets copied from Vite public and protects its header file', async (
 });
 
 it('rejects absolute header collisions and catches late changes to finalized HTML', async () => {
-	const { rm } = await import('node:fs/promises');
 	const root = await mkdtemp(join(tmpdir(), 'csp-vite-final-'));
 	try {
 		await writeViteApp(root);
@@ -231,4 +229,34 @@ it('rejects authored policy conflicts during development', async () => {
 			{ server: {} },
 		),
 	).rejects.toThrow(/conflicts/);
+});
+
+it('requires a bundle-relative CSP header asset for in-memory builds', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'csp-memory-'));
+	try {
+		await writeViteApp(root);
+		const run = (emitHeadersFile: string) =>
+			build({
+				root,
+				configFile: false,
+				logLevel: 'silent',
+				build: { write: false },
+				plugins: [
+					cspVitePlugin({
+						trackAssets: false,
+						emitHeadersFile,
+						cspProcessorOptions: { baseDirectives: { CSP: { 'frame-ancestors': 'none' } } },
+					}),
+				],
+			});
+		const absolute = join(root, 'out.json');
+		await expect(run(absolute)).rejects.toThrow(/relative emitHeadersFile/);
+		await expect(readFile(absolute)).rejects.toMatchObject({ code: 'ENOENT' });
+		const result = await run('out.json');
+		if (!('output' in result)) throw new Error('Expected a single Vite bundle');
+		const asset = result.output.find((item) => item.fileName === 'out.json');
+		expect(asset?.type === 'asset' && String(asset.source)).toContain("frame-ancestors 'none'");
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
 });

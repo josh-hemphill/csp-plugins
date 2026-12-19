@@ -96,6 +96,16 @@ export default function cspVitePlugin(options: CspPluginOptions = {}): Plugin {
 				if (settings.generateCsp && this.environment.config.consumer === 'client') {
 					for (const file of files) {
 						if (file.type !== 'asset' || !HTML_EXT.test(file.fileName)) continue;
+						if (
+							!isWrite &&
+							settings.cspProcessorOptions.generateHeaders !== false &&
+							typeof settings.emitHeadersFile === 'string' &&
+							isAbsolute(settings.emitHeadersFile)
+						) {
+							this.error(
+								'Use a relative emitHeadersFile for in-memory Vite builds (build.write: false) so the bundle includes CSP headers.',
+							);
+						}
 						const path = staticHtmlPath(file.fileName, base);
 						const html =
 							typeof file.source === 'string'
