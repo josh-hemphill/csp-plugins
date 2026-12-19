@@ -63,7 +63,7 @@ function prepare(stable, out, sha) {
 					.every((line) => line.startsWith('-')),
 				'Only regular files',
 			);
-			tar(['-xzf', archive]);
+			tar(['--same-permissions', '-xzf', archive]);
 			const path = join(cwd, 'package/package.json');
 			writeFileSync(path, JSON.stringify(rewrite(json(path)), null, 2) + '\n');
 			tar([
@@ -96,38 +96,55 @@ function prepare(stable, out, sha) {
 	console.log('Review bootstrap.json and record SHA-256', digest(file));
 }
 
-function verify(p, state) {
+function verify(p, state, allowPartial = false) {
 	assert.deepEqual(
 		Object.keys(state.versions),
 		[rc],
 		'Unexpected existing versions for ' + p.name,
 	);
 	assert.equal(state.versions[rc].dist.integrity, p.integrity, 'Unexpected archive for ' + p.name);
+	const tags = state['dist-tags'] ?? {};
+	if (
+		allowPartial &&
+		(!tags.latest || !tags.bootstrap) &&
+		Object.entries(tags).every(
+			([key, value]) => ['bootstrap', 'latest'].includes(key) && value === rc,
+		)
+	)
+		return false;
 	assert.deepEqual(
 		state['dist-tags'],
 		{ bootstrap: rc, latest: rc },
 		'Reconcile bootstrap and latest tags for ' + p.name,
 	);
+	return true;
 }
 
 export async function walk(plan, { read, write, receipt, trust, pause = delay }) {
 	// Reject collisions anywhere before the first write. Only a verified prefix can resume.
+	const existing = new Set();
 	let gap = false;
 	for (const p of plan.packages) {
 		const state = await read(p.name);
 		if (!state) gap = true;
 		else {
 			assert(!gap, 'Noncontiguous bootstrap');
+			existing.add(p.name);
 			verify(p, state);
 		}
 	}
 	for (const p of plan.packages) {
 		let state = await read(p.name);
+		assert.equal(
+			Boolean(state),
+			existing.has(p.name),
+			'Registry existence changed for ' + p.name,
+		);
 		if (!state) {
 			await write(p);
-			for (let attempt = 0; attempt < 30; attempt++) {
+			for (let attempt = 0; attempt <= 60; attempt++) {
 				state = await read(p.name);
-				if (state) break;
+				if (attempt === 60 || (state && verify(p, state, true))) break;
 				await pause(5000);
 			}
 			assert(state, 'Registry visibility timeout. Inspect before resuming.');
@@ -138,13 +155,23 @@ export async function walk(plan, { read, write, receipt, trust, pause = delay })
 	}
 }
 
+export function checkSession(env, tty, npmVersion, actual, approved) {
+	assert(!env.CI && !env.GITHUB_ACTIONS && tty, 'Interactive local use only');
+	assert(!env.NODE_AUTH_TOKEN && !env.NPM_TOKEN, 'Use interactive login');
+	assert.equal(env.APPROVE_TYPED_BRIDGE ?? 'no', 'no', 'Scoped names only');
+	assert.equal(npmVersion, '11.21.0', 'Use reviewed npm version');
+	assert.equal(actual, approved, 'Supply the independently reviewed manifest digest');
+}
+
 async function publish(dir, sha, approved) {
-	assert(
-		!process.env.CI && !process.env.GITHUB_ACTIONS && process.stdin.isTTY && process.stdout.isTTY,
-		'Interactive local use only',
-	);
 	const file = join(dir, 'bootstrap.json');
-	assert.equal(digest(file), approved, 'Supply the independently reviewed manifest digest');
+	checkSession(
+		process.env,
+		process.stdin.isTTY && process.stdout.isTTY,
+		execFileSync('npm', ['--version'], { encoding: 'utf8' }).trim(),
+		digest(file),
+		approved,
+	);
 	const plan = json(file);
 	assert.deepEqual(plan, { sha, packages: audit(dir, names, rc) });
 	const ask = async (message) => {
@@ -191,6 +218,7 @@ async function publish(dir, sha, approved) {
 
 export async function draft(plan, read, action, runId, runAttempt, target) {
 	assert(['next', 'promote', 'recover'].includes(action));
+	for (const id of [runId, runAttempt]) assert.match(id, /^[1-9]\d*$/, 'Invalid run identity');
 	assert(plan.packages.some((p) => p.name === target));
 	const grants = {};
 	for (const p of plan.packages) {

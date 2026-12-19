@@ -56,7 +56,7 @@ Local release prep is [Monup](https://github.com/josh-hemphill/monup) (`pnpm exe
 
 ## Contributors
 
-The [contributors list](CONTRIBUTORS.md) is generated from the GitHub contributors API on pushes to `main`. Do not edit it by hand.
+The [contributors list](CONTRIBUTORS.md) is generated from the GitHub contributors API on pushes to `main`. Apply the Contributors workflow’s `contributors.patch` artifact with `git apply` on a branch and submit it for review.
 
 <!-- CONTRIBUTORS:START -->
   - <img src="https://avatars.githubusercontent.com/u/46608115?v=4" width="24" height="24" alt=""> [josh-hemphill](https://github.com/josh-hemphill)

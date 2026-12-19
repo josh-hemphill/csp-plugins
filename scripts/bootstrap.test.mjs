@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { draft, rc, rewrite, walk } from './bootstrap.mjs';
+import { checkSession, draft, rc, rewrite, walk } from './bootstrap.mjs';
 import { packages, preflight, version } from './release.mjs';
 
 const plan = {
@@ -77,13 +77,23 @@ test('abort on conflicts, missing latest, partial readback or failed install', a
 					if (fault === 'tag') delete state['dist-tags'].latest;
 					if (fault === 'timeout') states.clear();
 				},
-				receipt: () => {
-					throw new Error('install');
+				receipt: (p) => {
+					hooks.receipt(p);
+					if (fault === 'install') throw new Error('install');
 				},
 			}),
-			{ message: fault === 'install' ? 'install' : /.+/ },
+			{
+				gap: /Noncontiguous bootstrap/,
+				digest: /Unexpected archive/,
+				tag: /Reconcile bootstrap/,
+				timeout: /visibility timeout/,
+				install: /install/,
+				denied: /denied/,
+			}[fault],
 		);
-		assert.equal(calls.length, ['gap', 'denied'].includes(fault) ? 0 : 1);
+		const expected = ['gap', 'denied'].includes(fault) ? [] : ['write ' + packages()[0]];
+		if (fault === 'install') expected.push('install ' + packages()[0]);
+		assert.deepEqual(calls, expected);
 	}
 });
 test('approval drafts capture current tags but cannot authorize writes', async () => {
@@ -93,4 +103,78 @@ test('approval drafts capture current tags but cannot authorize writes', async (
 	assert.equal(record.packages[packages()[0]].previousLatest, rc);
 	assert.equal(record.packages[packages()[1]].previousLatest, null);
 	assert.throws(() => preflight(plan, record, 'next'));
+});
+
+test('stop before writes if a package appears or disappears between reads', async () => {
+	for (const exists of [true, false]) {
+		const { hooks, calls } = fixture();
+		const first = plan.packages[0];
+		hooks.write(first);
+		calls.length = 0;
+		let initial = true;
+		await assert.rejects(
+			walk(plan, {
+				...hooks,
+				read: (name) => {
+					if (name !== first.name) return null;
+					const present = initial ? exists : !exists;
+					initial = false;
+					return present ? hooks.read(name) : null;
+				},
+			}),
+			/Registry existence changed/,
+		);
+		assert.deepEqual(calls, []);
+	}
+});
+
+test('interactive publication requires reviewed inputs and local login', () => {
+	const check = (env, tty = true, npm = '11.21.0', approved = 'a') =>
+		checkSession(env, tty, npm, 'a', approved);
+	check({});
+	for (const key of [
+		'CI',
+		'GITHUB_ACTIONS',
+		'NPM_TOKEN',
+		'NODE_AUTH_TOKEN',
+		'APPROVE_TYPED_BRIDGE',
+	])
+		assert.throws(
+			() => check({ [key]: 'yes' }),
+			/Interactive local|interactive login|Scoped names/,
+		);
+	assert.throws(() => check({}, false), /Interactive local/);
+	assert.throws(() => check({}, true, '11.20.0'), /reviewed npm/);
+	assert.throws(() => check({}, true, undefined, 'b'), /manifest digest/);
+});
+test('invalid draft run identities stop before registry access', async () => {
+	for (const ids of [
+		['', '1'],
+		['1', '0'],
+		['1', 'x'],
+	])
+		await assert.rejects(
+			draft(plan, assert.fail, 'next', ...ids, packages()[0]),
+			/Invalid run identity/,
+		);
+});
+test('wait for partial tags without repeating publication', async () => {
+	const { hooks, calls } = fixture();
+	let pauses = 0;
+	await walk(plan, {
+		...hooks,
+		read: (name) => {
+			const state = hooks.read(name);
+			return state && pauses < 60 ? { ...state, 'dist-tags': { bootstrap: rc } } : state;
+		},
+		pause: (ms) => {
+			assert.equal(ms, 5000);
+			pauses++;
+		},
+	});
+	assert.equal(pauses, 60);
+	assert.deepEqual(
+		calls,
+		packages().flatMap((n) => ['write ' + n, 'install ' + n, 'trust ' + n]),
+	);
 });
