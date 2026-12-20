@@ -42,12 +42,12 @@
 		"@csp-plugins/core": "workspace:*",
 		"@csp-plugins/shared": "workspace:*",
 		"@csp-plugins/typed-directives": "workspace:*",
-		"loglevel": "catalog:logging"
+		"loglevel": "catalog:logging",
+		"typescript": "catalog:build"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:types",
 		"obuild": "catalog:build",
-		"typescript": "catalog:build",
 		"vitest": "catalog:test",
 		"zx": "catalog:dev"
 	},

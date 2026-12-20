@@ -6,6 +6,8 @@ Kept up to date with [Mozilla's CSP documentation of available directives](https
 
 npm ships compiled `dist/*.mjs` + `*.d.mts`. JSR ships the TypeScript source under the same package name. Do not import `.ts` files from the npm package.
 
+Moving from `csp-typed-directives`? See the [migration guide](https://github.com/josh-hemphill/csp-plugins/blob/main/docs/migration.md) for ESM and CommonJS guidance.
+
 ## Installation
 
 ```shell

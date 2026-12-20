@@ -3,7 +3,7 @@
 Process the final directory you deploy. The CLI scans HTML for inline scripts
 and styles, adds a CSP meta tag, and writes the HTTP header values. It works
 directly on static HTML and can also use a bundler manifest for processor
-options. This workspace CLI is unpublished.
+options. Install with `npm install -D @csp-plugins/cli@2` and run `npx csp-cli dist`.
 
 Build the workspace with `pnpm build:all`. From your site's project directory,
 invoke the built executable.
@@ -13,6 +13,10 @@ node /path/to/csp-plugins/packages/cli/dist/cli.mjs dist
 node /path/to/csp-plugins/packages/cli/dist/cli.mjs dist --emit netlify
 node /path/to/csp-plugins/packages/cli/dist/cli.mjs dist --no-html --emit vercel
 ```
+
+## Preview a Vite migration
+
+The workspace build adds `csp-cli migrate vite path/to/vite.config.ts`. This command is absent from npm version 2.0.0. It prints the proposed config without running it or writing files. See the [migration guide](https://github.com/josh-hemphill/csp-plugins/blob/main/docs/migration.md) for supported inputs and verification.
 
 ## Options
 

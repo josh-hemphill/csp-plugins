@@ -52,3 +52,15 @@ test('never drops an explicit empty list during migration', () => {
 		/Empty directive/,
 	);
 });
+
+test('rejects type-only bindings, ambiguous keys and dynamic references', () => {
+	const call = "csp({'script-src':'self','style-src':'self'}," + options + ')';
+	for (const source of [
+		"import {type ViteCspPlugin as csp} from 'vite-plugin-csp';" + call,
+		"import csp from 'vite-plugin-csp';" + call.replace('onDev:', "onDev:'skip',onDev:"),
+		"import csp from 'vite-plugin-csp';" + call.replace('onDev:', '__proto__:{},onDev:'),
+		"import csp from 'vite-plugin-csp';" + call.replace("'skip'", 'mode'),
+		"import csp from 'vite-plugin-csp';const alias=csp;" + call,
+	])
+		assert.throws(() => migrate(source), /Keep v1/);
+});
