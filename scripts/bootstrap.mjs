@@ -9,7 +9,14 @@ import { createInterface } from 'node:readline/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
-import { audit, confirmRegistry, metadata, packages, version } from './release.mjs';
+import {
+	alreadyPublished,
+	audit,
+	confirmRegistry,
+	metadata,
+	packages,
+	version,
+} from './release.mjs';
 
 export const rc = version + '-rc.1';
 const names = packages();
@@ -44,7 +51,7 @@ export function rewrite(m) {
 	return m;
 }
 
-function prepare(stable, out, sha) {
+async function prepare(stable, out, sha) {
 	const source = audit(stable, names);
 	assert.deepEqual(json(join(stable, 'release.json')), { sha, packages: source });
 	mkdirSync(out, { recursive: true });
@@ -80,7 +87,8 @@ function prepare(stable, out, sha) {
 		}
 	}
 	const plan = { sha, packages: audit(out, names, rc) };
-	for (const p of plan.packages)
+	for (const p of plan.packages) {
+		if (await alreadyPublished(p)) continue;
 		npm(out, [
 			'publish',
 			join(out, p.file),
@@ -90,6 +98,7 @@ function prepare(stable, out, sha) {
 			'--tag',
 			'bootstrap',
 		]);
+	}
 	execFileSync(process.execPath, ['scripts/consumer-smoke.mjs', out, rc], { stdio: 'inherit' });
 	const file = join(out, 'bootstrap.json');
 	writeFileSync(file, JSON.stringify(plan, null, 2) + '\n');
