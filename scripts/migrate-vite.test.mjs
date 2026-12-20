@@ -91,3 +91,28 @@ test('apply edits by source position even with calls before and after the import
 		`const first = csp(${expected}); import csp from '@csp-plugins/unplugin/vite'; export default [first,csp(${expected})];`,
 	);
 });
+
+test('refuse mixed legacy references and computed imports', () => {
+	const source = config + "{'script-src':'self','style-src':'self'}," + options + ')];';
+	for (const extra of [
+		"const second = require('vite-plugin-csp')",
+		"export * from 'vite-plugin-csp'",
+		'void import(`vite-plugin-csp`)',
+		"void import('vite-plugin-' + 'csp')",
+		'require(name)',
+	])
+		assert.throws(() => migrate(source + extra), /Keep v1/);
+	assert.match(migrate(source + "void import('other')"), /import\('other'\)/);
+});
+
+test('refuse disabled script hashes, invalid algorithms and nonboolean injection', () => {
+	for (const bad of [
+		options.replace('hashEnabled:{', "hashEnabled:{'script-src':false,"),
+		options.replace('{', "{hashingMethod:'md5',"),
+		options.replace('{', "{inject:'false',"),
+	])
+		assert.throws(
+			() => migrate(config + "{'script-src':'self','style-src':'self'}," + bad + ')]'),
+			/Keep v1/,
+		);
+});

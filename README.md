@@ -52,7 +52,7 @@ pnpm docs:api
 
 See [`CORE_MODULE_FLOW.md`](CORE_MODULE_FLOW.md). Dual-publish (npm dist + JSR TypeScript source) is documented in [`docs/publishing.md`](docs/publishing.md). API docs for `@csp-plugins/typed-directives` are generated with TypeDoc (`pnpm docs:api`) and published to GitHub Pages from `main`.
 
-Local release prep is [Monup](https://github.com/josh-hemphill/monup) (`pnpm exec monup version` then `pnpm exec monup changelog`) once `@monup/cli` is installable — see [`docs/publishing.md`](docs/publishing.md). CI publish is a manual workflow and stays dry-run until the packages are ready for a first public npm/JSR release.
+The manual release workflow defaults to verification. See the [release runbook](docs/publishing.md) for npm publishing and separate JSR release decisions.
 
 ## Contributors
 

@@ -98,6 +98,16 @@ export function migrate(source) {
 		[decl.getStart(file), decl.end, 'import ' + id.text + " from '@csp-plugins/unplugin/vite';"],
 	];
 	function visit(node) {
+		// Refuse additional legacy specifiers, including re-exports, require and import().
+		if (ts.isStringLiteralLike(node) && /^vite-plugin-csp(?:\/|$)/.test(node.text))
+			manual('Additional vite-plugin-csp reference');
+		if (
+			ts.isCallExpression(node) &&
+			(node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+				(ts.isIdentifier(node.expression) && node.expression.text === 'require')) &&
+			(!node.arguments.length || !ts.isStringLiteralLike(node.arguments[0]))
+		)
+			manual('Computed module specifier');
 		if (ts.isIdentifier(node) && node.text === id.text) {
 			const call = node.parent;
 			if (!ts.isCallExpression(call) || call.expression !== node || call.questionDotToken)

@@ -37,6 +37,19 @@ export default {plugins:[plugin({policy:{'script-src':'self','style-src':'self'}
 		},
 	});
 	assert.equal(readFileSync(input, 'utf8'), source);
+	const [declaration, ...body] = source.split('\n');
+	writeFileSync(input, [...body, declaration].join('\n'));
+	const late = run('migrate', 'vite', input);
+	assert.equal(late.status, 0, late.stderr);
+	const [convertedImport, ...convertedBody] = result.stdout.trimEnd().split('\n');
+	assert.equal(late.stdout.trimEnd(), [...convertedBody, convertedImport].join('\n'));
+	for (const extra of ["require('vite-plugin-csp')", "import('vite-plugin-csp')"]) {
+		writeFileSync(input, source + ';' + extra);
+		const mixed = run('migrate', 'vite', input);
+		assert.equal(mixed.status, 1);
+		assert.match(mixed.stderr, /Additional vite-plugin-csp reference/);
+		assert.equal(mixed.stdout, '');
+	}
 	const invalid = source + '; plugin({debugPlugin:true})';
 	writeFileSync(input, invalid);
 	for (const args of [['vite', input], ['vite', input, sibling], ['vite'], ['other', input]]) {

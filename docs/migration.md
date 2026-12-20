@@ -46,13 +46,13 @@ Install `npm install -D vite@8 @csp-plugins/unplugin@2` after checking other plu
 
 ### Optional preview
 
-The preview command requires this repository build. The npm CLI at 2.0.0 does not include it. From the repository root, run `pnpm install --frozen-lockfile` and `pnpm build:all`, then preview your original config.
+The preview command requires this repository build. The workspace includes TypeScript, an optional peer needed only for migration. The npm CLI at 2.0.0 does not include it. From the repository root, run `pnpm install --frozen-lockfile` and `pnpm build:all`, then preview your original config.
 
 ```sh
 node packages/cli/dist/cli.mjs migrate vite /path/to/vite.config.ts
 ```
 
-The tool prints a proposed config to stdout. It never evaluates the input. Do not redirect stdout to the input file. Review the diff before replacing your config, including comments inside rewritten calls that may be lost. Use a single default or named `ViteCspPlugin` import and direct calls. It accepts literal policy objects with explicit script-src and style-src values, one- or two-argument calls, explicit `onDev: 'skip'`, and both attribute hash switches explicitly disabled. Use `plugin(policy, options)` or `plugin({ policy, ...options })` with all properties written out as literals. Leave script and style hashing enabled. It maps `inject` to `injectMetaTag` and `hashingMethod` to `hashAlgorithm` (default `sha384`). With `inject: false`, arrange HTTP delivery before deploying. Dynamic plugin arguments and unsupported options require manual review.
+The tool prints a proposed config to stdout. It never evaluates the input. Do not redirect stdout to the input file. Review the diff before replacing your config, including comments inside rewritten calls that may be lost. Use a single default or named `ViteCspPlugin` import and direct calls. Review mixed imports manually. The preview refuses additional `vite-plugin-csp` string literals, including dynamic imports, CommonJS calls and re-exports, and computed module names in direct `import()` or `require()` calls. Check indirect loaders and aliases yourself. It accepts literal policy objects with explicit script-src and style-src values, one- or two-argument calls, explicit `onDev: 'skip'`, and both attribute hash switches explicitly disabled. Use `plugin(policy, options)` or `plugin({ policy, ...options })` with all properties written out as literals. Leave script and style hashing enabled. It maps `inject` to `injectMetaTag` and `hashingMethod` to `hashAlgorithm` (default `sha384`). With `inject: false`, arrange HTTP delivery before deploying. Dynamic plugin arguments and unsupported options require manual review.
 
 | Legacy setting | Review action |
 | --- | --- |

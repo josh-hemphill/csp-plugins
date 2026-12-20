@@ -42,14 +42,22 @@
 		"@csp-plugins/core": "workspace:*",
 		"@csp-plugins/shared": "workspace:*",
 		"@csp-plugins/typed-directives": "workspace:*",
-		"loglevel": "catalog:logging",
-		"typescript": "catalog:build"
+		"loglevel": "catalog:logging"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:types",
 		"obuild": "catalog:build",
+		"typescript": "catalog:build",
 		"vitest": "catalog:test",
 		"zx": "catalog:dev"
+	},
+	"peerDependencies": {
+		"typescript": ">=5 <7"
+	},
+	"peerDependenciesMeta": {
+		"typescript": {
+			"optional": true
+		}
 	},
 	"engines": {
 		"node": ">=22.13.0"
