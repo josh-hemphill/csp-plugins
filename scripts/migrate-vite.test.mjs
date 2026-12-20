@@ -64,3 +64,30 @@ test('rejects type-only bindings, ambiguous keys and dynamic references', () => 
 	])
 		assert.throws(() => migrate(source), /Keep v1/);
 });
+
+test('apply edits by source position even with calls before and after the import', () => {
+	const call = "csp({'script-src':'self','style-src':'self'}," + options + ')';
+	const output = migrate(
+		'const first = ' +
+			call +
+			"; import csp from 'vite-plugin-csp'; export default [first," +
+			call +
+			'];',
+	);
+	const expected = JSON.stringify(
+		{
+			devServer: false,
+			cspProcessorOptions: {
+				baseDirectives: { CSP: { 'script-src': 'self', 'style-src': 'self' } },
+				hashAlgorithm: 'sha384',
+				injectMetaTag: true,
+			},
+		},
+		null,
+		2,
+	);
+	assert.equal(
+		output,
+		`const first = csp(${expected}); import csp from '@csp-plugins/unplugin/vite'; export default [first,csp(${expected})];`,
+	);
+});

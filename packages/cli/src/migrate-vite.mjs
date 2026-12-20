@@ -113,7 +113,7 @@ export function migrate(source) {
 	}
 	for (const statement of file.statements) if (statement !== decl) visit(statement);
 	if (edits.length === 1) manual('No direct plugin calls');
-	for (const [start, end, replacement] of edits.toReversed())
+	for (const [start, end, replacement] of edits.toSorted(([a], [b]) => b - a))
 		source = source.slice(0, start) + replacement + source.slice(end);
 	return source;
 }
