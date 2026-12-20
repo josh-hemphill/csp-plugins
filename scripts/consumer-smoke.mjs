@@ -12,8 +12,8 @@ import { audit, packages, version } from './release.mjs';
 
 const dir = resolve(process.argv[2]);
 const bridge = process.env.APPROVE_TYPED_BRIDGE;
-const expectedVersion = process.argv[3] ?? version;
-const artifacts = audit(dir, packages(bridge), expectedVersion);
+assert.equal(process.argv.length, 3, 'Expected only the artifact directory');
+const artifacts = audit(dir, packages(bridge));
 const exec = promisify(execFile);
 const manifests = new Map();
 const tarballs = new Map();
@@ -61,7 +61,7 @@ try {
 				JSON.stringify({
 					private: true,
 					dependencies: {
-						'@csp-plugins/unplugin': expectedVersion,
+						'@csp-plugins/unplugin': version,
 						[host]: range,
 						'@types/node': '24.13.4',
 					},
@@ -124,13 +124,18 @@ try {
 					name: 'smoke',
 					private: true,
 					type: 'module',
-					dependencies: { ...dependencies, vite: '8.3.7', '@types/node': '24.13.4' },
+					dependencies: {
+						...dependencies,
+						vite: '8.3.7',
+						typescript: '6.0.3',
+						'@types/node': '24.13.4',
+					},
 				}),
 			);
 			await run(client, 'install', '--ignore-scripts', '--registry=' + url);
 			const imports = [];
 			for (const [name, m] of manifests) {
-				for (const path of Object.keys(m.versions[expectedVersion].exports)) {
+				for (const path of Object.keys(m.versions[dependencies[name]].exports)) {
 					const spec = name + path.slice(1);
 					await run(
 						process.execPath,
@@ -177,6 +182,13 @@ try {
 			}
 			const cli = join(cwd, 'node_modules/.bin/csp-cli');
 			await run(cli, '--help');
+			await exec(process.execPath, ['--test', resolve('scripts/migration-cli.test.mjs')], {
+				cwd,
+				env: {
+					...process.env,
+					CSP_TEST_CLI: join(cwd, 'node_modules/@csp-plugins/cli/dist/cli.mjs'),
+				},
+			});
 			await writeFile(
 				join(cwd, 'index.html'),
 				'<html><head><script>window.ready=true</script></head></html>',

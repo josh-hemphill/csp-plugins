@@ -1,6 +1,6 @@
 {
 	"name": "@csp-plugins/unplugin",
-	"version": "2.0.0",
+	"version": "2.1.0",
 	"description": "Individual build tool plugins for CSP asset tracking and dev server integration",
 	"keywords": [
 		"CSP",

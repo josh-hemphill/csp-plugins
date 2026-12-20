@@ -1,6 +1,6 @@
 {
 	"name": "@csp-plugins/cli",
-	"version": "2.0.0",
+	"version": "2.1.0",
 	"description": "Static CSP processor and hosting configuration generator",
 	"homepage": "https://github.com/josh-hemphill/csp-plugins/tree/main/packages/cli#readme",
 	"bugs": {

@@ -1,6 +1,6 @@
 {
 	"name": "@csp-plugins/basic-fscache",
-	"version": "2.0.0",
+	"version": "2.1.0",
 	"description": "Basic filesystem cache for CSP plugins",
 	"homepage": "https://github.com/josh-hemphill/csp-plugins/tree/main/packages/basic-fscache#readme",
 	"bugs": {

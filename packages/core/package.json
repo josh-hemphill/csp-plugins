@@ -1,6 +1,6 @@
 {
 	"name": "@csp-plugins/core",
-	"version": "2.0.0",
+	"version": "2.1.0",
 	"description": "Core utilities for CSP plugins",
 	"homepage": "https://github.com/josh-hemphill/csp-plugins/tree/main/packages/core#readme",
 	"bugs": {

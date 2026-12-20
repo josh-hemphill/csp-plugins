@@ -4,7 +4,7 @@ The scoped 2.0.0 packages are on npm. Start on a branch with a committed config,
 
 ## Typed directives
 
-For direct users of `csp-typed-directives`, run `npm install @csp-plugins/typed-directives@2`. Replace the package name in imports, preserving the `/csp.types` subpath for type imports. Keep CommonJS consumers on `csp-typed-directives@1.2.0` until they switch to ESM. The optional unscoped v2 bridge has not been released.
+For direct users of `csp-typed-directives`, run `npm install @csp-plugins/typed-directives@2`. Replace the package name in imports, preserving the `/csp.types` subpath for type imports. Keep CommonJS consumers on `csp-typed-directives@1.2.0` until they switch to ESM. Once the bridge is published, ESM users who need to keep the bare import can run `npm install csp-typed-directives@2.0.0`. It re-exports the scoped 2.1.0 implementation. Prefer the scoped package for new code.
 
 ```ts
 import { CspDirectives } from '@csp-plugins/typed-directives';
@@ -46,7 +46,13 @@ Install `npm install -D vite@8 @csp-plugins/unplugin@2` after checking other plu
 
 ### Optional preview
 
-The preview command requires this repository build. The workspace includes TypeScript, an optional peer needed only for migration. The npm CLI at 2.0.0 does not include it. From the repository root, run `pnpm install --frozen-lockfile` and `pnpm build:all`, then preview your original config.
+The npm CLI at 2.0.0 lacks the migration command. Once 2.1.0 is published, use the following command with the optional TypeScript peer.
+
+```sh
+npx --package=@csp-plugins/cli@2.1.0 --package=typescript@6 csp-cli migrate vite vite.config.ts
+```
+
+For local testing the workspace already includes TypeScript. From the repository root, run `pnpm install --frozen-lockfile` and `pnpm build:all`, then preview your original config.
 
 ```sh
 node packages/cli/dist/cli.mjs migrate vite /path/to/vite.config.ts
