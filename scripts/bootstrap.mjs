@@ -225,10 +225,18 @@ async function publish(dir, sha, approved) {
 	});
 }
 
-export async function draft(plan, read, action, runId, runAttempt, target) {
+export async function draft(plan, read, action, runId, runAttempt, target, ...more) {
 	assert(['next', 'promote', 'recover'].includes(action));
 	for (const id of [runId, runAttempt]) assert.match(id, /^[1-9]\d*$/, 'Invalid run identity');
-	assert(plan.packages.some((p) => p.name === target));
+	const batch = target === '--batch';
+	if (batch) {
+		assert(action !== 'recover' && more.length > 0, 'Invalid batch');
+		assert.deepEqual(
+			plan.packages.map((p) => p.name),
+			names,
+		);
+		assert.deepEqual(more, names.slice(-more.length));
+	} else assert(!more.length && plan.packages.some((p) => p.name === target));
 	const grants = {};
 	for (const p of plan.packages) {
 		const state = await read(p.name);
@@ -261,7 +269,7 @@ export async function draft(plan, read, action, runId, runAttempt, target) {
 		action,
 		runId,
 		runAttempt,
-		target,
+		...(batch ? { targets: more } : { target }),
 		packages: grants,
 	};
 }

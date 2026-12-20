@@ -62,7 +62,29 @@ For each protected dispatch supply the environment variable RELEASE_APPROVAL as 
 
 ## Publication and recovery
 
-Only after a separate release decision dispatch next. Each dispatch is limited to one target. For each successive target refresh the grants and run identifiers, examine every preceding receipt including provenance, then set receiptVerified true for those completed packages. An interrupted run can recheck the same target without writing again. Both exact and default installs and an independent npm view must agree with the registry response before advancing. If an independent check fails, stop and review visibility before a new dispatch. Record every prior tag in previousTags and save each digest. Bind the record to the current workflow run and attempt while the protected job awaits review. Compare all package identities and the artifact manifest with the approved run before allowing the protected job. Verify provenance against the repository and commit and test exact-version installs before promotion. Confirm default installs have not changed. Promotion needs a separate dispatch with action promote, a fresh approval and smokePassed true on every package. For each archive independently inspect the npm provenance statement and record its source in provenanceRepository and provenanceSha. The job checks the repository and release commit for each archive. For @csp-plugins/typed-directives@2.0.0 use the original commit `8a2f9f9fcb91fd4142debcd8a3ef86c7f2935e23` from [its publication](https://github.com/josh-hemphill/csp-plugins/actions/runs/50595520595). The release script pins that archive’s digest and source commit. All other packages must match the current release commit. It does not authenticate the statements itself. Follow dependency order with bridges last.
+The default dispatch advances one target. To group the seven scoped packages, enable batch and leave the typed bridge disabled. The two protected deployments each require a fresh approval. The first publishes the remaining immutable versions under next. The second promotes all verified versions to latest. Do not approve promotion until the first run finishes and every package passes its consumer tests.
+
+### Batch approval
+
+Review the run ID, attempt, SHA, complete manifest, all grants and all registry tags before approving the protected job. The approval uses an ordered targets array in place of target. It must list every pending name in dependency order, with no duplicates or omissions. Set receiptVerified only for already completed entries after checking their receipts. The workflow checks both default and exact installations and runs npm audit signatures on the exact install. It checks the signed subject, archive digest, repository, workflow, main ref and commit. A failed check stops the job before the next write.
+
+Use a fresh reviewed-packages artifact and the actual run identity for each command. These examples assume two packages already published under next and no promotions.
+
+```bash
+names=(@csp-plugins/{typed-directives,core,adapters,basic-fscache,shared,unplugin,cli})
+node scripts/bootstrap.mjs draft "$stable" next "$runId" "$attempt" --batch "${names[@]:2}" > "$stable/next.json"
+# Only for the later promotion dispatch, with its new run ID and attempt
+node scripts/bootstrap.mjs draft "$stable" promote "$runId" "$attempt" --batch "${names[@]}" > "$stable/promote.json"
+```
+
+Each draft starts disabled. Record previousTags and previousLatest from the reviewed baseline. Keep a copy for recovery. For promotion, confirm smokePassed and record provenanceRepository and provenanceSha for each archive after independent inspection. The job checks all seven installations and signatures before moving the first default tag, then verifies each tag change. Use the original source commits for the two versions published before batching.
+
+| Package at 2.0.0 | Verified source |
+| --- | --- |
+| @csp-plugins/typed-directives | [8a2f9f9fcb91fd4142debcd8a3ef86c7f2935e23](https://github.com/josh-hemphill/csp-plugins/actions/runs/50595520595) |
+| @csp-plugins/core | [96366944e17b28ab7914f1eaf9aec8a0eb5d5d96](https://github.com/josh-hemphill/csp-plugins/actions/runs/50597532160) |
+
+All other packages must match the release commit. A batch is sequential and can finish partially. After an interruption, reconcile the registry and review every completed receipt. Start a new run on the same commit with fresh evidence and list only the remaining packages. Never replay an old approval. Keep recovery single-target.
 
 On authorization failure, unexpected tags, delayed visibility beyond five minutes or digest mismatch, stop dependent jobs. Preserve receipts and reconcile with fresh registry reads. Resume only matching versions and verified permissions. Restore previously recorded safe tags with separate authorization. For a new name without a safe prior version arrange an approved patch and advisory. Never overwrite an immutable version. No automatic deprecation, Git push or JSR publication.
 

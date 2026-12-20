@@ -3,19 +3,29 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { alreadyPublished, confirmRegistry, release, packages, version } from './release.mjs';
+import {
+	verifyStatement,
+	alreadyPublished,
+	confirmRegistry,
+	release,
+	packages,
+	version,
+} from './release.mjs';
 
 const originalSha = '8a2f9f9fcb91fd4142debcd8a3ef86c7f2935e23';
 const originalDigest =
 	'sha512-O5n6Zmtj9cRdv0Pqm0Kiu0G7j6zU2JoOpR77kplsnMfaaQS39Mu3gkw0Is7bIYSr2s+SXMEReNfLLdLFJnzHqg==';
 
+const coreSha = '96366944e17b28ab7914f1eaf9aec8a0eb5d5d96';
+const coreDigest =
+	'sha512-zd34Zrsg20AXWdfwPk9SwZpwqQNfpvhu7r76ku9T7HXYDqyCiNAoXySuYMsqFoySAyK2I3LsAZRnvaTH6JxTAw==';
 function fixture() {
 	const plan = {
 		sha: 'candidate',
 		packages: packages('yes').map((name, i) => ({
 			name,
 			version,
-			integrity: i === 0 ? originalDigest : name,
+			integrity: [originalDigest, coreDigest][i] ?? name,
 		})),
 	};
 	const state = {};
@@ -40,7 +50,12 @@ function fixture() {
 			validated: true,
 			previousLatest: '1.0.0',
 			previousTags: { latest: '1.0.0' },
-			provenanceSha: name === '@csp-plugins/typed-directives' ? originalSha : plan.sha,
+			provenanceSha:
+				name === '@csp-plugins/typed-directives'
+					? originalSha
+					: name === '@csp-plugins/core'
+						? coreSha
+						: plan.sha,
 			provenanceRepository: approval.repository,
 			evidence: 'reviewed',
 		};
@@ -357,5 +372,180 @@ test('promotion binds the first immutable archive to its original workflow commi
 		if (change === 'other package') f.grants[second.name].provenanceSha = originalSha;
 		await assert.rejects(f.run(), { code: 'ERR_ASSERTION' });
 		assert.equal(f.calls.length, f.plan.packages.length);
+	}
+});
+
+function batchFixture() {
+	const f = fixture();
+	delete f.grants[f.plan.packages.pop().name];
+	for (const p of f.plan.packages.slice(0, 2)) {
+		f.write(p, 'next');
+		f.grants[p.name].receiptVerified = true;
+		f.grants[p.name].previousTags.next = version;
+	}
+	f.calls.length = 0;
+	f.approval.targets = packages().slice(2);
+	const receipts = [];
+	const batch = (check = () => {}) =>
+		release(
+			f.plan,
+			f.approval,
+			f.approval.action,
+			(n) => f.state[n],
+			f.write,
+			undefined,
+			(p, s) => {
+				receipts.push(p.name);
+				check(p, s);
+			},
+		);
+	return { ...f, batch, receipts };
+}
+
+test('batch publishes five then promotes seven with separate approval and per-package checks', async () => {
+	const f = batchFixture();
+	await f.batch();
+	assert.deepEqual(f.calls, packages().slice(2));
+	assert.deepEqual(f.receipts, packages());
+	for (const name of packages()) assert.equal(f.state[name]['dist-tags'].latest, '1.0.0');
+	f.approval.action = 'promote';
+	f.approval.targets = packages();
+	for (const grant of Object.values(f.grants)) grant.previousTags.next = version;
+	await assert.rejects(f.batch());
+	for (const grant of Object.values(f.grants)) grant.smokePassed = true;
+	f.calls.length = 0;
+	f.receipts.length = 0;
+	await assert.rejects(
+		f.batch((p) => {
+			if (p.name === packages().at(-1)) throw new Error('bad signature');
+		}),
+		/bad signature/,
+	);
+	assert.deepEqual(f.calls, []);
+	f.receipts.length = 0;
+	await f.batch();
+	assert.deepEqual(f.calls, packages());
+	assert.deepEqual(f.receipts, [...packages(), ...packages()]);
+	for (const name of packages()) assert.equal(f.state[name]['dist-tags'].latest, version);
+});
+test('batch refuses incomplete, reordered, stale or mixed approvals before writing', async () => {
+	const names = packages();
+	for (const targets of [
+		[],
+		names,
+		names.slice(3),
+		names.slice(2, 5),
+		names.slice(2).toReversed(),
+		[names[2], names[2]],
+		['other'],
+	]) {
+		const f = batchFixture();
+		f.approval.targets = targets;
+		await assert.rejects(f.batch(), /batch|Batch|ordered/);
+		assert.deepEqual(f.calls, []);
+	}
+	for (const change of [
+		(f) => (f.approval.target = names[2]),
+		(f) => (f.approval.action = 'recover'),
+		(f) => (f.grants[names[1]].receiptVerified = false),
+		(f) => (f.state[names.at(-1)]['dist-tags'].beta = 'other'),
+		(f) =>
+			(f.state[names.at(-1)].versions[version] = {
+				dist: { integrity: names.at(-1), attestations: { provenance: true } },
+			}),
+	]) {
+		const f = batchFixture();
+		change(f);
+		await assert.rejects(f.batch());
+		assert.deepEqual(f.calls, []);
+	}
+});
+test('batch stops on a failed receipt and resumes only after reviewing the completed prefix', async () => {
+	const f = batchFixture(),
+		names = packages();
+	await assert.rejects(
+		f.batch((p) => {
+			if (p.name === names[3]) throw new Error('install failed');
+		}),
+		/install failed/,
+	);
+	assert.deepEqual(f.calls, names.slice(2, 4));
+	await assert.rejects(f.batch(), /baseline changed/);
+	f.approval.targets = names.slice(4);
+	for (const n of names.slice(2, 4)) f.grants[n].previousTags.next = version;
+	await assert.rejects(f.batch(), /preceding receipt/);
+	for (const n of names.slice(2, 4)) f.grants[n].receiptVerified = true;
+	await f.batch();
+	assert.deepEqual(f.calls, names.slice(2));
+});
+test('batch binds the verified npm statement to package, digest, workflow and commit', () => {
+	const p = fixture().plan.packages[1];
+	const repo = 'https://github.com/josh-hemphill/csp-plugins';
+	const check = (change) => {
+		const subject = {
+			name: 'pkg:npm/%40csp-plugins/core@2.0.0',
+			digest: { sha512: Buffer.from(coreDigest.slice(7), 'base64').toString('hex') },
+		};
+		const workflow = {
+			repository: repo,
+			path: '.github/workflows/release.yml',
+			ref: 'refs/heads/main',
+		};
+		const dep = { uri: 'git+' + repo + '@refs/heads/main', digest: { gitCommit: coreSha } };
+		change(subject, workflow, dep);
+		const statement = {
+			subject: [subject],
+			predicate: {
+				buildDefinition: { externalParameters: { workflow }, resolvedDependencies: [dep] },
+			},
+		};
+		const payload = Buffer.from(JSON.stringify(statement)).toString('base64');
+		const bundle = {
+			predicateType: 'https://slsa.dev/provenance/v1',
+			bundle: { dsseEnvelope: { payload } },
+		};
+		verifyStatement(p, 'candidate', {
+			verified: [
+				{
+					name: p.name,
+					version,
+					registry: 'https://registry.npmjs.org/',
+					attestationBundles: [bundle],
+				},
+			],
+		});
+	};
+	check(() => {});
+	assert.throws(() => verifyStatement(p, 'candidate', { verified: [] }), /Missing verified/);
+	for (const mutate of [
+		(s) => (s.name = 'wrong'),
+		(s) => (s.digest.sha512 = '00'),
+		(_, w) => (w.path = 'other'),
+		(_, w) => (w.repository = 'other'),
+		(_, w) => (w.ref = 'other'),
+		(_, w, d) => (d.digest.gitCommit = 'candidate'),
+	])
+		assert.throws(() => check(mutate), { code: 'ERR_ASSERTION' });
+});
+
+test('batch rechecks approval age and registry state between writes', async () => {
+	for (const fault of ['expired', 'concurrent']) {
+		const f = batchFixture();
+		const names = packages();
+		await assert.rejects(
+			f.batch((p) => {
+				if (p.name !== names[2]) return;
+				if (fault === 'expired') f.approval.checkedAt = '2000-01-01';
+				else {
+					const next = f.plan.packages[3];
+					f.state[next.name].versions[version] = {
+						dist: { integrity: next.integrity, attestations: { provenance: true } },
+					};
+					f.state[next.name]['dist-tags'].next = version;
+				}
+			}),
+			fault === 'expired' ? /Refresh permission/ : /Batch state changed/,
+		);
+		assert.deepEqual(f.calls, [names[2]]);
 	}
 });

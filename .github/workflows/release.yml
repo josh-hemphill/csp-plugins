@@ -7,6 +7,10 @@ on:
         type: choice
         options: [verify, next, promote, recover]
         default: verify
+      batch:
+        description: Approve the explicitly listed remaining scoped packages together (next or promote only)
+        type: boolean
+        default: false
       typed-bridge:
         description: Include the existing csp-typed-directives name
         type: boolean
@@ -124,5 +128,6 @@ jobs:
       - run: (cd "$RUNNER_TEMP" && npm install --global npm@11.21.0 --ignore-scripts)
       - run: node scripts/release.mjs "$OPERATION" "$RUNNER_TEMP/artifacts"
         env:
+          RELEASE_BATCH: ${{ inputs.batch }}
           OPERATION: ${{ inputs.operation }}
           RELEASE_APPROVAL: ${{ vars.RELEASE_APPROVAL }}

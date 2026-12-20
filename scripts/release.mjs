@@ -95,13 +95,30 @@ export function audit(dir, names, expectedVersion = version) {
 
 // This immutable version was published before the release workflow was repaired.
 // https://github.com/josh-hemphill/csp-plugins/actions/runs/50595520595
-const firstRelease = {
-	name: '@csp-plugins/typed-directives',
-	version: '2.0.0',
-	integrity:
-		'sha512-O5n6Zmtj9cRdv0Pqm0Kiu0G7j6zU2JoOpR77kplsnMfaaQS39Mu3gkw0Is7bIYSr2s+SXMEReNfLLdLFJnzHqg==',
-	sha: '8a2f9f9fcb91fd4142debcd8a3ef86c7f2935e23',
-};
+const priorReleases = [
+	{
+		name: '@csp-plugins/typed-directives',
+		version: '2.0.0',
+		integrity:
+			'sha512-O5n6Zmtj9cRdv0Pqm0Kiu0G7j6zU2JoOpR77kplsnMfaaQS39Mu3gkw0Is7bIYSr2s+SXMEReNfLLdLFJnzHqg==',
+		sha: '8a2f9f9fcb91fd4142debcd8a3ef86c7f2935e23',
+	},
+	{
+		// https://github.com/josh-hemphill/csp-plugins/actions/runs/50597532160
+		name: '@csp-plugins/core',
+		version: '2.0.0',
+		integrity:
+			'sha512-zd34Zrsg20AXWdfwPk9SwZpwqQNfpvhu7r76ku9T7HXYDqyCiNAoXySuYMsqFoySAyK2I3LsAZRnvaTH6JxTAw==',
+		sha: '96366944e17b28ab7914f1eaf9aec8a0eb5d5d96',
+	},
+];
+
+function sourceSha(p, sha) {
+	const prior = priorReleases.find((item) => item.name === p.name && item.version === p.version);
+	if (!prior) return sha;
+	assert.equal(p.integrity, prior.integrity, 'Unexpected initial release digest');
+	return prior.sha;
+}
 
 export async function alreadyPublished(p, read = metadata) {
 	const state = await read(p.name, true);
@@ -161,10 +178,7 @@ export function preflight(plan, approval, action, now = Date.now()) {
 		}
 		if (action === 'promote') {
 			assert.equal(grant.smokePassed, true);
-			const first = p.name === firstRelease.name && p.version === firstRelease.version;
-			if (first)
-				assert.equal(p.integrity, firstRelease.integrity, 'Unexpected initial release digest');
-			assert.equal(grant.provenanceSha, first ? firstRelease.sha : plan.sha);
+			assert.equal(grant.provenanceSha, sourceSha(p, plan.sha));
 			assert.equal(grant.provenanceRepository, approval.repository);
 		}
 	}
@@ -179,9 +193,45 @@ export async function metadata(name, allowMissing = false) {
 	return response.json();
 }
 
-// A protected dispatch advances exactly one name. Verify both installation paths
-// independently before requesting a fresh approval for the next dependency.
-export function confirmRegistry(p, state, execute = execFileSync) {
+// npm audit signatures verifies the signed bundles. Bind the verified statement
+// to the exact tarball and workflow before advancing a batch.
+export function verifyStatement(p, sha, report) {
+	const entry = report.verified.find(
+		(x) => x.name === p.name && x.version === p.version && x.registry === registry + '/',
+	);
+	const provenance = entry?.attestationBundles?.find(
+		(a) => a.predicateType === 'https://slsa.dev/provenance/v1',
+	);
+	assert(provenance, 'Missing verified provenance for ' + p.name);
+	const statement = JSON.parse(
+		Buffer.from(provenance.bundle.dsseEnvelope.payload, 'base64').toString(),
+	);
+	const expected = 'pkg:npm/' + p.name.replace('@', '%40') + '@' + p.version;
+	assert(
+		statement.subject.some(
+			(s) =>
+				s.name === expected &&
+				'sha512-' + Buffer.from(s.digest.sha512, 'hex').toString('base64') === p.integrity,
+		),
+		'Wrong provenance subject',
+	);
+	const def = statement.predicate.buildDefinition;
+	const repo = 'https://github.com/josh-hemphill/csp-plugins';
+	assert.deepEqual(def.externalParameters.workflow, {
+		ref: 'refs/heads/main',
+		repository: repo,
+		path: '.github/workflows/release.yml',
+	});
+	const commit = sourceSha(p, sha);
+	assert(
+		def.resolvedDependencies.some(
+			(d) => d.uri === 'git+' + repo + '@refs/heads/main' && d.digest.gitCommit === commit,
+		),
+		'Wrong provenance commit',
+	);
+}
+
+export function confirmRegistry(p, state, execute = execFileSync, batchSha) {
 	for (const [spec, want] of [
 		[p.name + '@' + p.version, p.version],
 		[p.name, state['dist-tags'].latest],
@@ -196,6 +246,7 @@ export function confirmRegistry(p, state, execute = execFileSync) {
 						cwd,
 						encoding: 'utf8',
 						timeout: 120000,
+						maxBuffer: 64 * 1024 * 1024,
 						env: { PATH: process.env.PATH, HOME: cwd },
 					},
 				);
@@ -214,6 +265,12 @@ export function confirmRegistry(p, state, execute = execFileSync) {
 			];
 			assert.equal(entry.version, want);
 			assert.equal(entry.integrity, integrity);
+			if (batchSha && spec !== p.name) {
+				const report = JSON.parse(
+					npm(['audit', 'signatures', '--json', '--include-attestations']),
+				);
+				verifyStatement(p, batchSha, report);
+			}
 		} finally {
 			rmSync(cwd, { recursive: true, force: true });
 		}
@@ -221,6 +278,24 @@ export function confirmRegistry(p, state, execute = execFileSync) {
 }
 export async function release(plan, approval, action, read, write, pause = delay, checkpoint) {
 	preflight(plan, approval, action);
+	const batch = approval.targets !== undefined;
+	if (batch) {
+		assert(
+			checkpoint && action !== 'recover' && approval.target === undefined,
+			'Invalid batch mode',
+		);
+		assert.deepEqual(
+			plan.packages.map((p) => p.name),
+			packages(),
+			'Scoped batch only',
+		);
+		assert(Array.isArray(approval.targets) && approval.targets.length > 0, 'Empty batch');
+		assert.deepEqual(
+			approval.targets,
+			packages().slice(-approval.targets.length),
+			'Expected ordered remaining packages',
+		);
+	}
 	if (action === 'recover') {
 		const p = plan.packages.find((item) => item.name === approval.target);
 		assert(p && checkpoint, 'Recovery requires target and readback');
@@ -267,10 +342,27 @@ export async function release(plan, approval, action, read, write, pause = delay
 		if (complete && action === 'promote') assert.equal(tags.latest, p.version);
 		return current && tags[action === 'next' ? 'next' : 'latest'] === p.version;
 	}
-	for (const p of plan.packages) verify(p, await read(p.name), false);
+	// Freeze the exact unfinished suffix. A retry needs a fresh approval
+	// after independently reviewing packages completed by the previous run.
+	for (const p of plan.packages) {
+		const state = await read(p.name);
+		const done = verify(p, state, false);
+		if (!batch) continue;
+		const grant = approval.packages[p.name];
+		assert.deepEqual(state['dist-tags'], grant.previousTags, 'Batch baseline changed');
+		assert.equal(Boolean(done), !approval.targets.includes(p.name), 'Batch targets changed');
+		if (done)
+			assert.equal(grant.receiptVerified, true, 'Review preceding receipt before continuing');
+		else if (action === 'next')
+			assert(!state.versions[p.version], 'Existing immutable version needs reconciliation');
+		if (action === 'promote') await checkpoint(p, state);
+	}
 	for (const p of plan.packages) {
 		const data = await read(p.name);
-		if (verify(p, data, false)) {
+		const done = verify(p, data, false);
+		if (batch)
+			assert.equal(Boolean(done), !approval.targets.includes(p.name), 'Batch state changed');
+		if (done) {
 			if (checkpoint) {
 				await checkpoint(p, data);
 				if (p.name === approval.target) return;
@@ -282,7 +374,7 @@ export async function release(plan, approval, action, read, write, pause = delay
 			}
 			continue;
 		}
-		if (checkpoint)
+		if (checkpoint && !batch)
 			assert.equal(p.name, approval.target, 'Approve only the next pending package');
 		assert(
 			action !== 'next' || !data.versions[p.version],
@@ -295,7 +387,10 @@ export async function release(plan, approval, action, read, write, pause = delay
 			const state = await read(p.name);
 			if (verify(p, state, false)) {
 				verify(p, state, true);
-				if (checkpoint) return checkpoint(p, state);
+				if (checkpoint) {
+					await checkpoint(p, state);
+					if (!batch) return;
+				}
 				break;
 			}
 			assert(Date.now() < until, 'Readback timeout ' + p.name);
@@ -356,7 +451,9 @@ async function main() {
 	assert(process.env.GITHUB_RUN_ID && process.env.GITHUB_RUN_ATTEMPT);
 	assert.equal(approval.runId, process.env.GITHUB_RUN_ID);
 	assert.equal(approval.runAttempt, process.env.GITHUB_RUN_ATTEMPT);
-	assert(names.includes(approval.target));
+	const batch = process.env.RELEASE_BATCH === 'true';
+	assert.equal(approval.targets !== undefined, batch, 'Dispatch and approval mode differ');
+	if (!batch) assert(names.includes(approval.target));
 	await release(
 		plan,
 		approval,
@@ -381,7 +478,7 @@ async function main() {
 			);
 		},
 		delay,
-		confirmRegistry,
+		(p, state) => confirmRegistry(p, state, execFileSync, batch ? sha : undefined),
 	);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
