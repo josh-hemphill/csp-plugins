@@ -2,9 +2,9 @@
 
 The seven scoped packages are available at 2.1.0. New development targets these packages. We plan npm deprecation warnings for `vite-plugin-csp@1.x` and `csp-typed-directives@1.x` only. Existing versions remain installable. The `csp-typed-directives@2.0.0` bridge is outside that plan.
 
-Run `npm ls vite-plugin-csp csp-typed-directives` to identify direct and transitive dependencies. The old Vite plugin itself depends on typed directives 1.x, so both may appear even if you only installed the plugin. For a transitive dependency, upgrade the parent package when it supports the new API.
+Start on a branch with your config, source files, package manifest and lockfile committed. Save the current production build and response headers for comparison. Use Node.js 22.13+ and ESM. Upgrade each direct dependency separately. Avoid dependency overrides that would force v2 into legacy tools.
 
-Start on a branch with a committed config, package manifest and lockfile. Save the current production build and response headers for comparison. Use Node.js 22.13+ and ESM. Upgrade each direct dependency separately. Avoid dependency overrides that would force v2 into legacy tools.
+Run `npm ls vite-plugin-csp csp-typed-directives` to identify direct and transitive dependencies. If `csp-typed-directives` appears only under `vite-plugin-csp`, [migrate the Vite plugin](#migrating-vite-plugin-csp-1x). Removing the old plugin removes that dependency too. You can skip the separate typed directives install. If another package brings in a legacy dependency, look for an upgrade to that parent package.
 
 ## Typed directives
 
@@ -56,7 +56,7 @@ Run this from your project root against the original config. The migration comma
 npm exec --package=@csp-plugins/cli@2.1.0 --package=typescript@6 -- csp-cli migrate vite vite.config.ts
 ```
 
-If the command is missing, check `npm ls @csp-plugins/cli` for an older local installation and run the pinned command above in a clean directory with a copy of the config. If the preview refuses your config, use the example and mapping table for a manual migration. Keep the original policy until you have verified the replacement.
+If `csp-cli` does not recognize `migrate`, check `npm ls @csp-plugins/cli` for an older local installation and run the pinned command above in a clean directory with a copy of the config. If the preview refuses your config, use the example and mapping table for a manual migration. Keep the original policy until you have verified the replacement.
 
 For local testing the workspace already includes TypeScript. From the repository root, run `pnpm install --frozen-lockfile` and `pnpm build:all`, then preview your original config.
 

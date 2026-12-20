@@ -6,12 +6,14 @@ See the [migration guide](docs/migration.md), [release runbook](docs/publishing.
 
 **CSP Plugins 2.1.0 is available on npm.** New development targets the scoped packages. We plan to deprecate the two legacy 1.x lines on npm. The ESM compatibility bridge remains available.
 
+Before installing, [identify direct dependencies and save your current build and headers](docs/migration.md). Commit your config, source files, manifest and lockfile on a branch. The scoped packages require Node.js 22.13+ and ESM.
+
 | Moving from | Install | Migration guide |
 | --- | --- | --- |
 | `vite-plugin-csp@1` | `npm install -D vite@8 @csp-plugins/unplugin@2` | [Preview the config change](docs/migration.md#optional-preview) before editing. Import from `@csp-plugins/unplugin/vite`. |
 | `csp-typed-directives@1` | `npm install @csp-plugins/typed-directives@2` | [Choose a scoped import or the bridge](docs/migration.md#typed-directives). CommonJS users should stay on 1.2.0 until moving to ESM. |
 
-Use Node.js 22.13+ and ESM. [Compare the generated policies](docs/migration.md#verify-and-switch) before deploying.
+[Compare the generated policies](docs/migration.md#verify-and-switch) before deploying.
 See the [build plugin guide](packages/unplugin/README.md) and [CLI and hosting guide](packages/cli/README.md).
 
 | Workflow | Build integration | Deployment integration |
