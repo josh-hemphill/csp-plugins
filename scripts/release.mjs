@@ -93,6 +93,30 @@ export function audit(dir, names, expectedVersion = version) {
 	return names.map((n) => seen.get(n));
 }
 
+// This immutable version was published before the release workflow was repaired.
+// https://github.com/josh-hemphill/csp-plugins/actions/runs/50595520595
+const firstRelease = {
+	name: '@csp-plugins/typed-directives',
+	version: '2.0.0',
+	integrity:
+		'sha512-O5n6Zmtj9cRdv0Pqm0Kiu0G7j6zU2JoOpR77kplsnMfaaQS39Mu3gkw0Is7bIYSr2s+SXMEReNfLLdLFJnzHqg==',
+	sha: '8a2f9f9fcb91fd4142debcd8a3ef86c7f2935e23',
+};
+
+export async function alreadyPublished(p, read = metadata) {
+	const state = await read(p.name, true);
+	if (state === null) return false;
+	assert(
+		state.versions && typeof state.versions === 'object' && !Array.isArray(state.versions),
+		'Invalid registry metadata',
+	);
+	if (!Object.hasOwn(state.versions, p.version)) return false;
+	const dist = state.versions[p.version]?.dist;
+	assert.equal(dist?.integrity, p.integrity, 'Published archive mismatch: ' + p.name);
+	if (p.version === version) assert(dist.attestations?.provenance, 'Missing provenance ' + p.name);
+	return true;
+}
+
 export function preflight(plan, approval, action, now = Date.now()) {
 	assert(['next', 'promote', 'recover'].includes(action));
 	assert.equal(approval.action, action);
@@ -137,7 +161,10 @@ export function preflight(plan, approval, action, now = Date.now()) {
 		}
 		if (action === 'promote') {
 			assert.equal(grant.smokePassed, true);
-			assert.equal(grant.provenanceSha, plan.sha);
+			const first = p.name === firstRelease.name && p.version === firstRelease.version;
+			if (first)
+				assert.equal(p.integrity, firstRelease.integrity, 'Unexpected initial release digest');
+			assert.equal(grant.provenanceSha, first ? firstRelease.sha : plan.sha);
 			assert.equal(grant.provenanceRepository, approval.repository);
 		}
 	}
@@ -294,7 +321,8 @@ async function main() {
 	const npm = (args) =>
 		execFileSync('npm', [...args, '--registry', registry], { cwd: dir, stdio: 'inherit' });
 	if (action === 'pack') {
-		for (const p of plan.packages)
+		for (const p of plan.packages) {
+			if (await alreadyPublished(p)) continue;
 			npm([
 				'publish',
 				join(dir, p.file),
@@ -305,6 +333,7 @@ async function main() {
 				'--tag',
 				'next',
 			]);
+		}
 		writeFileSync(manifest, JSON.stringify(plan, null, 2));
 		console.log(plan);
 		return;

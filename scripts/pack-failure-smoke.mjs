@@ -42,22 +42,32 @@ try {
 			{ mode: 0o755 },
 		);
 	}
+	// Exercise every dry run even when some versions already exist on npm.
+	const emptyRegistry = join(d, 'empty-registry.mjs');
+	writeFileSync(
+		emptyRegistry,
+		'globalThis.fetch = async () => new Response(null, {status: 404});',
+	);
 	let max = 1;
 	for (let fail = 0; fail <= max; fail++) {
 		const out = join(d, 'out' + fail);
 		const log = join(d, 'log' + fail);
 		let error;
 		try {
-			execFileSync(process.execPath, ['scripts/release.mjs', 'pack', out], {
-				env: {
-					...process.env,
-					PATH: d + ':' + process.env.PATH,
-					FAIL: String(fail),
-					LOG: log,
-					SRC: src,
+			execFileSync(
+				process.execPath,
+				['--import', emptyRegistry, 'scripts/release.mjs', 'pack', out],
+				{
+					env: {
+						...process.env,
+						PATH: d + ':' + process.env.PATH,
+						FAIL: String(fail),
+						LOG: log,
+						SRC: src,
+					},
+					stdio: 'pipe',
 				},
-				stdio: 'pipe',
-			});
+			);
 		} catch (e) {
 			error = e;
 		}

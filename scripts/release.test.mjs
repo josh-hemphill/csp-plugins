@@ -3,12 +3,20 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { confirmRegistry, release, packages, version } from './release.mjs';
+import { alreadyPublished, confirmRegistry, release, packages, version } from './release.mjs';
+
+const originalSha = '8a2f9f9fcb91fd4142debcd8a3ef86c7f2935e23';
+const originalDigest =
+	'sha512-O5n6Zmtj9cRdv0Pqm0Kiu0G7j6zU2JoOpR77kplsnMfaaQS39Mu3gkw0Is7bIYSr2s+SXMEReNfLLdLFJnzHqg==';
 
 function fixture() {
 	const plan = {
 		sha: 'candidate',
-		packages: packages('yes').map((name) => ({ name, version, integrity: name })),
+		packages: packages('yes').map((name, i) => ({
+			name,
+			version,
+			integrity: i === 0 ? originalDigest : name,
+		})),
 	};
 	const state = {};
 	const calls = [];
@@ -24,15 +32,15 @@ function fixture() {
 		checkedAt: new Date().toISOString(),
 		packages: grants,
 	};
-	for (const { name } of plan.packages) {
+	for (const { name, integrity } of plan.packages) {
 		grants[name] = {
 			directPublish: true,
 			distTag: true,
-			integrity: name,
+			integrity,
 			validated: true,
 			previousLatest: '1.0.0',
 			previousTags: { latest: '1.0.0' },
-			provenanceSha: plan.sha,
+			provenanceSha: name === '@csp-plugins/typed-directives' ? originalSha : plan.sha,
 			provenanceRepository: approval.repository,
 			evidence: 'reviewed',
 		};
@@ -302,5 +310,52 @@ test('independent npm views and isolated installs must match registry receipts',
 			confirmRegistry(p, state, execute);
 			assert.deepEqual(installed, [p.name + '@' + version, p.name]);
 		} else assert.throws(() => confirmRegistry(p, state, execute), /wrong/);
+	}
+});
+
+test('pack reuses only a matching registry version and requires stable provenance', async () => {
+	const p = fixture().plan.packages[0];
+	const other = '2.0.0-rc.1';
+	const read = (dist) => async () => ({
+		versions: { [version]: { dist }, [other]: { dist: { integrity: 'rc' } } },
+	});
+	assert.equal(await alreadyPublished(p, async () => null), false);
+	assert.equal(await alreadyPublished(p, async () => ({ versions: { [other]: {} } })), false);
+	await assert.rejects(
+		alreadyPublished(p, async () => {
+			throw new Error('offline');
+		}),
+		/offline/,
+	);
+	await assert.rejects(
+		alreadyPublished(p, async () => ({})),
+		/Invalid registry/,
+	);
+	await assert.rejects(alreadyPublished(p, read({ integrity: 'bad' })), /archive mismatch/);
+	await assert.rejects(
+		alreadyPublished(p, read({ integrity: p.integrity })),
+		/Missing provenance/,
+	);
+	assert.equal(
+		await alreadyPublished(
+			p,
+			read({ integrity: p.integrity, attestations: { provenance: true } }),
+		),
+		true,
+	);
+	assert.equal(await alreadyPublished({ ...p, version: other, integrity: 'rc' }, read({})), true);
+});
+test('promotion binds the first immutable archive to its original workflow commit', async () => {
+	for (const change of ['sha', 'digest', 'other package']) {
+		const f = fixture();
+		await f.run();
+		f.approval.action = 'promote';
+		for (const grant of Object.values(f.grants)) grant.smokePassed = true;
+		const [first, second] = f.plan.packages;
+		if (change === 'sha') f.grants[first.name].provenanceSha = f.plan.sha;
+		if (change === 'digest') first.integrity = f.grants[first.name].integrity = 'changed';
+		if (change === 'other package') f.grants[second.name].provenanceSha = originalSha;
+		await assert.rejects(f.run(), { code: 'ERR_ASSERTION' });
+		assert.equal(f.calls.length, f.plan.packages.length);
 	}
 });
