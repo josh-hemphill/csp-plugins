@@ -178,3 +178,17 @@ test('wait for partial tags without repeating publication', async () => {
 		packages().flatMap((n) => ['write ' + n, 'install ' + n, 'trust ' + n]),
 	);
 });
+
+test('explicit batch drafts list only the ordered remaining names and grant nothing', async () => {
+	const { hooks } = fixture();
+	const make = (names, action = 'next') =>
+		draft(plan, hooks.read, action, '12', '1', '--batch', ...names);
+	const record = await make(packages().slice(2));
+	assert.deepEqual(record.targets, packages().slice(2));
+	assert(!Object.hasOwn(record, 'target'));
+	for (const g of Object.values(record.packages))
+		assert(!g.directPublish && !g.distTag && !g.receiptVerified && !g.smokePassed);
+	await assert.rejects(make([]));
+	await assert.rejects(make(packages().toReversed()));
+	await assert.rejects(make(packages(), 'recover'));
+});
