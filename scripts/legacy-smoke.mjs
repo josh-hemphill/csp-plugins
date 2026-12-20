@@ -71,6 +71,7 @@ export default {plugins:[csp({'img-src':'*','script-src':'self','style-src':'sel
 			headless: true,
 			args: process.env.CI ? ['--no-sandbox'] : [],
 		});
+		console.log(await browser.version());
 		try {
 			for (const markup of [legacy, after]) {
 				const page = await browser.newPage();
@@ -139,6 +140,10 @@ export default {plugins:[csp({'img-src':'*','script-src':'self','style-src':'sel
 			),
 		);
 		assert.deepEqual(result.headers, new CspDirectives(policy).getHeaders());
+		if (version === '1.2.0') {
+			assert.equal(result.modern['Content-Security-Policy-Report-Only'], "script-src 'none';");
+			assert.doesNotMatch(result.modern['Content-Security-Policy'], /'none'/);
+		}
 		if (version === '1.2.0')
 			assert.deepEqual(
 				result.modern,

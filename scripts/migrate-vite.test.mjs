@@ -52,3 +52,67 @@ test('never drops an explicit empty list during migration', () => {
 		/Empty directive/,
 	);
 });
+
+test('rejects type-only bindings, ambiguous keys and dynamic references', () => {
+	const call = "csp({'script-src':'self','style-src':'self'}," + options + ')';
+	for (const source of [
+		"import {type ViteCspPlugin as csp} from 'vite-plugin-csp';" + call,
+		"import csp from 'vite-plugin-csp';" + call.replace('onDev:', "onDev:'skip',onDev:"),
+		"import csp from 'vite-plugin-csp';" + call.replace('onDev:', '__proto__:{},onDev:'),
+		"import csp from 'vite-plugin-csp';" + call.replace("'skip'", 'mode'),
+		"import csp from 'vite-plugin-csp';const alias=csp;" + call,
+	])
+		assert.throws(() => migrate(source), /Keep v1/);
+});
+
+test('apply edits by source position even with calls before and after the import', () => {
+	const call = "csp({'script-src':'self','style-src':'self'}," + options + ')';
+	const output = migrate(
+		'const first = ' +
+			call +
+			"; import csp from 'vite-plugin-csp'; export default [first," +
+			call +
+			'];',
+	);
+	const expected = JSON.stringify(
+		{
+			devServer: false,
+			cspProcessorOptions: {
+				baseDirectives: { CSP: { 'script-src': 'self', 'style-src': 'self' } },
+				hashAlgorithm: 'sha384',
+				injectMetaTag: true,
+			},
+		},
+		null,
+		2,
+	);
+	assert.equal(
+		output,
+		`const first = csp(${expected}); import csp from '@csp-plugins/unplugin/vite'; export default [first,csp(${expected})];`,
+	);
+});
+
+test('refuse mixed legacy references and computed imports', () => {
+	const source = config + "{'script-src':'self','style-src':'self'}," + options + ')];';
+	for (const extra of [
+		"const second = require('vite-plugin-csp')",
+		"export * from 'vite-plugin-csp'",
+		'void import(`vite-plugin-csp`)',
+		"void import('vite-plugin-' + 'csp')",
+		'require(name)',
+	])
+		assert.throws(() => migrate(source + extra), /Keep v1/);
+	assert.match(migrate(source + "void import('other')"), /import\('other'\)/);
+});
+
+test('refuse disabled script hashes, invalid algorithms and nonboolean injection', () => {
+	for (const bad of [
+		options.replace('hashEnabled:{', "hashEnabled:{'script-src':false,"),
+		options.replace('{', "{hashingMethod:'md5',"),
+		options.replace('{', "{inject:'false',"),
+	])
+		assert.throws(
+			() => migrate(config + "{'script-src':'self','style-src':'self'}," + bad + ')]'),
+			/Keep v1/,
+		);
+});

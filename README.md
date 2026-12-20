@@ -4,7 +4,7 @@ Monorepo for generating typed Content-Security-Policy meta tags and headers from
 
 See the [migration guide](docs/migration.md), [release runbook](docs/publishing.md) and [runtime nonce proposal](docs/ssr-nonces-rfc.md).
 
-This is an unpublished rewrite of [vite-plugin-csp](https://www.npmjs.com/package/vite-plugin-csp).
+**CSP Plugins 2.0 is available on npm.** Moving from `vite-plugin-csp` or `csp-typed-directives`? Start with the [v1 upgrade steps](docs/migration.md). The scoped packages require explicit installation and a review of your generated policy.
 See the [build plugin guide](packages/unplugin/README.md) and [CLI and hosting guide](packages/cli/README.md).
 
 | Workflow | Build integration | Deployment integration |
@@ -52,7 +52,7 @@ pnpm docs:api
 
 See [`CORE_MODULE_FLOW.md`](CORE_MODULE_FLOW.md). Dual-publish (npm dist + JSR TypeScript source) is documented in [`docs/publishing.md`](docs/publishing.md). API docs for `@csp-plugins/typed-directives` are generated with TypeDoc (`pnpm docs:api`) and published to GitHub Pages from `main`.
 
-Local release prep is [Monup](https://github.com/josh-hemphill/monup) (`pnpm exec monup version` then `pnpm exec monup changelog`) once `@monup/cli` is installable — see [`docs/publishing.md`](docs/publishing.md). CI publish is a manual workflow and stays dry-run until the packages are ready for a first public npm/JSR release.
+The manual release workflow defaults to verification. See the [release runbook](docs/publishing.md) for npm publishing and separate JSR release decisions.
 
 ## Contributors
 

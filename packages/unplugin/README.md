@@ -1,6 +1,6 @@
 # CSP build plugins
 
-This package is part of the unpublished [CSP Plugins workspace](../../README.md).
+Install with `npm install -D @csp-plugins/unplugin@2`. Upgrading from `vite-plugin-csp`? Read the [migration guide](https://github.com/josh-hemphill/csp-plugins/blob/main/docs/migration.md) before switching.
 The Vite plugin processes static HTML. Webpack, Rollup, and esbuild integrations
 record build assets for post-build processing.
 

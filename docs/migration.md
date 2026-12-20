@@ -1,10 +1,10 @@
 # Moving to the CSP Plugins monorepo
 
-These examples target the unpublished 2.0.0 candidate. Keep your current lockfile until the candidate is available and you have compared the generated policies.
+The scoped 2.0.0 packages are on npm. Start on a branch with a committed config, package manifest and lockfile. Save the current production build and response headers for comparison. Use Node.js 22.13+ and ESM. Upgrade each direct dependency separately. Avoid dependency overrides that would force v2 into legacy tools.
 
 ## Typed directives
 
-Prefer `@csp-plugins/typed-directives` for new ESM applications. The optional `csp-typed-directives@2` entry point re-exports the same class, types and `./csp.types` subpath. Both use the same exact implementation version. Keep CommonJS consumers on `csp-typed-directives@1.2.0` until they switch to ESM. The unscoped package requires separate maintainer approval.
+For direct users of `csp-typed-directives`, run `npm install @csp-plugins/typed-directives@2`. Replace the package name in imports, preserving the `/csp.types` subpath for type imports. Keep CommonJS consumers on `csp-typed-directives@1.2.0` until they switch to ESM. The optional unscoped v2 bridge has not been released.
 
 ```ts
 import { CspDirectives } from '@csp-plugins/typed-directives';
@@ -23,9 +23,9 @@ Send nonempty headers on the response. Use `getMetaPolicy()` only for the enforc
 
 Use bare tokens such as `self` in the API. The CLI accepts legacy quoted source keywords. Unlike 1.1.10, 1.2.0 already serializes report-only values independently and supports inline speculation rules and WebAssembly keywords. Both behaviors carry forward. Explicit fenced frame policies are experimental, use HTTPS and check browser support. Browsers may remove this feature. The fallback chain runs through frame, child and default sources.
 
-## Vite 1.1.2
+## Migrating vite-plugin-csp 1.1.2
 
-Use Vite 8 and Node 22.13 or newer. The v1 default includes inline attribute hashes and permissive script sources. The static Vite plugin hashes final script and style content and uses separate HTTP output. These defaults differ. The candidate therefore holds the bare Vite v2 bridge. Keep v1 for configurations relying on attribute hashing, plugin callbacks or CommonJS until manually migrated.
+Use Vite 8 and Node 22.13 or newer. The v1 default includes inline attribute hashes and permissive script sources. The static Vite plugin hashes final script and style content and uses separate HTTP output. These defaults differ. There is no drop-in Vite bridge. Keep v1 for configurations relying on attribute hashing, plugin callbacks or CommonJS until manually migrated.
 
 ```ts
 import csp from '@csp-plugins/unplugin/vite';
@@ -42,13 +42,17 @@ export default {
 };
 ```
 
-After building the workspace, preview a conversion without executing the old config.
+Install `npm install -D vite@8 @csp-plugins/unplugin@2` after checking other plugins for Vite 8 compatibility. Replace the old import and plugin call together. The example above illustrates the new shape. Preserve your own policy.
+
+### Optional preview
+
+The preview command requires this repository build. The workspace includes TypeScript, an optional peer needed only for migration. The npm CLI at 2.0.0 does not include it. From the repository root, run `pnpm install --frozen-lockfile` and `pnpm build:all`, then preview your original config.
 
 ```sh
-node scripts/migrate-vite.mjs path/to/vite.config.ts
+node packages/cli/dist/cli.mjs migrate vite /path/to/vite.config.ts
 ```
 
-The tool prints a proposed config to stdout. Review the diff before replacing your config. It accepts literal policy objects with explicit script-src and style-src values, one- or two-argument calls, explicit `onDev: 'skip'`, and both attribute hash switches explicitly disabled. It maps `inject` and `hashingMethod` and stops on dynamic or unsupported inputs.
+The tool prints a proposed config to stdout. It never evaluates the input. Do not redirect stdout to the input file. Review the diff before replacing your config, including comments inside rewritten calls that may be lost. Use a single default or named `ViteCspPlugin` import and direct calls. Review mixed imports manually. The preview refuses additional `vite-plugin-csp` string literals, including dynamic imports, CommonJS calls and re-exports, and computed module names in direct `import()` or `require()` calls. Check indirect loaders and aliases yourself. It accepts literal policy objects with explicit script-src and style-src values, one- or two-argument calls, explicit `onDev: 'skip'`, and both attribute hash switches explicitly disabled. Use `plugin(policy, options)` or `plugin({ policy, ...options })` with all properties written out as literals. Leave script and style hashing enabled. It maps `inject` to `injectMetaTag` and `hashingMethod` to `hashAlgorithm` (default `sha384`). With `inject: false`, arrange HTTP delivery before deploying. Dynamic plugin arguments and unsupported options require manual review.
 
 | Legacy setting | Review action |
 | --- | --- |
@@ -59,6 +63,8 @@ The tool prints a proposed config to stdout. Review the diff before replacing yo
 | hashEnabled, nonceEnabled | Move inline event handlers to scripts. Leave runtime nonces to the response handler. |
 | onDev | Configure development policy independently and verify style injection and WebSocket access. |
 
-Compare both old lockfiles resolving typed directives 1.1.10 and fresh installs resolving 1.2.0. Verify the installed module format, final HTML, headers, hashes and integrity attributes. Check allowed and blocked scripts in a browser before switching traffic. Do not deprecate either v1 name automatically.
+## Verify and switch
+
+Remove only the direct packages you replaced with `npm uninstall vite-plugin-csp` or `npm uninstall csp-typed-directives`. Rebuild from the updated lockfile with `npm ci` and your production build command. Check which legacy version your baseline used, since 1.1.10 and 1.2.0 differ. Verify the installed module format, final HTML, headers, hashes and integrity attributes. Check allowed and blocked scripts in a browser before switching traffic. Test styles, inline handlers and report delivery separately. Check that report-only violations do not block execution. If any result differs unexpectedly, restore the saved config, imports, manifest and lockfile together, run `npm ci` and redeploy the previous build.
 
 Empty source lists now stop migration. Use an explicit `none` for a deny-all source list and review any default fallback. Supply boolean flags as true or false. In trusted-types, use `{ policyName: 'none' }` or `{ policyName: 'allow-duplicates' }` for literal policy names that collide with the corresponding keywords.

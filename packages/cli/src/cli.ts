@@ -785,12 +785,28 @@ export class CliProcessor {
  */
 async function main(): Promise<void> {
 	const args = process.argv.slice(2);
+	if (args[0] === 'migrate' && !args.includes('--help') && !args.includes('-h')) {
+		if (args.length !== 3 || args[1] !== 'vite' || args[2].startsWith('-'))
+			throw new Error('Usage: csp-cli migrate vite <config-file>');
+		try {
+			import.meta.resolve('typescript');
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'ERR_MODULE_NOT_FOUND') throw error;
+			throw new Error(
+				'Vite migration requires TypeScript. Install it alongside the CLI with npm install -D typescript@6',
+			);
+		}
+		const { migrate } = await import('./migrate-vite.mjs');
+		console.log(migrate(await readFile(args[2], 'utf8')));
+		return;
+	}
 
 	if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
 		console.log(`
 CSP Post-Build Processor
 
 Usage: csp-cli [options] <input-directory>
+       csp-cli migrate vite <config-file>  (preview only, writes to stdout)
 
 Options:
   --output-dir <dir>        Output directory for processed files

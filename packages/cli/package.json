@@ -51,6 +51,14 @@
 		"vitest": "catalog:test",
 		"zx": "catalog:dev"
 	},
+	"peerDependencies": {
+		"typescript": ">=5 <7"
+	},
+	"peerDependenciesMeta": {
+		"typescript": {
+			"optional": true
+		}
+	},
 	"engines": {
 		"node": ">=22.13.0"
 	}
