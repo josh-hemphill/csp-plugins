@@ -13,20 +13,13 @@ import {
 	version,
 } from './release.mjs';
 
-const originalSha = '8a2f9f9fcb91fd4142debcd8a3ef86c7f2935e23';
-const originalDigest =
-	'sha512-O5n6Zmtj9cRdv0Pqm0Kiu0G7j6zU2JoOpR77kplsnMfaaQS39Mu3gkw0Is7bIYSr2s+SXMEReNfLLdLFJnzHqg==';
-
-const coreSha = '96366944e17b28ab7914f1eaf9aec8a0eb5d5d96';
-const coreDigest =
-	'sha512-zd34Zrsg20AXWdfwPk9SwZpwqQNfpvhu7r76ku9T7HXYDqyCiNAoXySuYMsqFoySAyK2I3LsAZRnvaTH6JxTAw==';
 function fixture() {
 	const plan = {
 		sha: 'candidate',
 		packages: packages('yes').map((name, i) => ({
 			name,
 			version: packageVersion(name),
-			integrity: [originalDigest, coreDigest][i] ?? name,
+			integrity: 'sha512-' + Buffer.alloc(64, i + 1).toString('base64'),
 		})),
 	};
 	const state = {};
@@ -355,30 +348,10 @@ test('pack reuses only a matching registry version and requires stable provenanc
 		),
 		true,
 	);
-	assert.equal(await alreadyPublished({ ...p, version: other, integrity: 'rc' }, read({})), true);
-});
-test('promotion binds the first immutable archive to its original workflow commit', async () => {
-	for (const change of ['sha', 'digest', 'other package']) {
-		const f = fixture();
-		await f.run();
-		f.approval.action = 'promote';
-		for (const grant of Object.values(f.grants)) grant.smokePassed = true;
-		const [first, second] = f.plan.packages;
-		for (const [pkg, sha] of [
-			[first, originalSha],
-			[second, coreSha],
-		]) {
-			pkg.version = '2.0.0';
-			f.grants[pkg.name].provenanceSha = sha;
-			f.state[pkg.name].versions[pkg.version] = f.state[pkg.name].versions[version];
-			f.state[pkg.name]['dist-tags'].next = pkg.version;
-		}
-		if (change === 'sha') f.grants[first.name].provenanceSha = f.plan.sha;
-		if (change === 'digest') first.integrity = f.grants[first.name].integrity = 'changed';
-		if (change === 'other package') f.grants[second.name].provenanceSha = originalSha;
-		await assert.rejects(f.run(), { code: 'ERR_ASSERTION' });
-		assert.equal(f.calls.length, f.plan.packages.length);
-	}
+	await assert.rejects(
+		alreadyPublished({ ...p, version: other, integrity: 'rc' }, read({})),
+		/Missing provenance/,
+	);
 });
 
 function batchFixture() {
@@ -457,7 +430,10 @@ test('batch refuses incomplete, reordered, stale or mixed approvals before writi
 		(f) => (f.state[names.at(-1)]['dist-tags'].beta = 'other'),
 		(f) =>
 			(f.state[names.at(-1)].versions[version] = {
-				dist: { integrity: names.at(-1), attestations: { provenance: true } },
+				dist: {
+					integrity: f.grants[names.at(-1)].integrity,
+					attestations: { provenance: true },
+				},
 			}),
 	]) {
 		const f = batchFixture();
@@ -484,56 +460,63 @@ test('batch stops on a failed receipt and resumes only after reviewing the compl
 	await f.batch();
 	assert.deepEqual(f.calls, names.slice(2));
 });
-test('batch binds the verified npm statement to package, digest, workflow and commit', () => {
-	const p = fixture().plan.packages[1];
-	const repo = 'https://github.com/josh-hemphill/csp-plugins';
-	const check = (change) => {
-		const subject = {
-			name: 'pkg:npm/%40csp-plugins/core@' + version,
-			digest: { sha512: Buffer.from(coreDigest.slice(7), 'base64').toString('hex') },
-		};
-		const workflow = {
-			repository: repo,
-			path: '.github/workflows/release.yml',
-			ref: 'refs/heads/main',
-		};
-		const dep = { uri: 'git+' + repo + '@refs/heads/main', digest: { gitCommit: 'candidate' } };
-		change(subject, workflow, dep);
-		const statement = {
-			subject: [subject],
-			predicate: {
-				buildDefinition: { externalParameters: { workflow }, resolvedDependencies: [dep] },
-			},
-		};
-		const payload = Buffer.from(JSON.stringify(statement)).toString('base64');
-		const bundle = {
-			predicateType: 'https://slsa.dev/provenance/v1',
-			bundle: { dsseEnvelope: { payload } },
-		};
-		verifyStatement(p, 'candidate', {
-			verified: [
-				{
-					name: p.name,
-					version,
-					registry: 'https://registry.npmjs.org/',
-					attestationBundles: [bundle],
+for (const [index, subjectName] of [
+	[1, '%40csp-plugins/core'],
+	[-1, 'csp-typed-directives'],
+]) {
+	test('bind verified npm statement to digest, workflow and commit for ' + subjectName, () => {
+		const p = fixture().plan.packages.at(index);
+		const repo = 'https://github.com/josh-hemphill/csp-plugins';
+		const check = (change) => {
+			const subject = {
+				name: 'pkg:npm/' + subjectName + '@' + p.version,
+				digest: { sha512: Buffer.from(p.integrity.slice(7), 'base64').toString('hex') },
+			};
+			const workflow = {
+				repository: repo,
+				path: '.github/workflows/release.yml',
+				ref: 'refs/heads/main',
+			};
+			const dep = {
+				uri: 'git+' + repo + '@refs/heads/main',
+				digest: { gitCommit: 'candidate' },
+			};
+			change(subject, workflow, dep);
+			const statement = {
+				subject: [subject],
+				predicate: {
+					buildDefinition: { externalParameters: { workflow }, resolvedDependencies: [dep] },
 				},
-			],
-		});
-	};
-	check(() => {});
-	assert.throws(() => verifyStatement(p, 'candidate', { verified: [] }), /Missing verified/);
-	for (const mutate of [
-		(s) => (s.name = 'wrong'),
-		(s) => (s.digest.sha512 = '00'),
-		(_, w) => (w.path = 'other'),
-		(_, w) => (w.repository = 'other'),
-		(_, w) => (w.ref = 'other'),
-		(_, w, d) => (d.digest.gitCommit = coreSha),
-	])
-		assert.throws(() => check(mutate), { code: 'ERR_ASSERTION' });
-});
-
+			};
+			const payload = Buffer.from(JSON.stringify(statement)).toString('base64');
+			const bundle = {
+				predicateType: 'https://slsa.dev/provenance/v1',
+				bundle: { dsseEnvelope: { payload } },
+			};
+			verifyStatement(p, 'candidate', {
+				verified: [
+					{
+						name: p.name,
+						version: p.version,
+						registry: 'https://registry.npmjs.org/',
+						attestationBundles: [bundle],
+					},
+				],
+			});
+		};
+		check(() => {});
+		assert.throws(() => verifyStatement(p, 'candidate', { verified: [] }), /Missing verified/);
+		for (const mutate of [
+			(s) => (s.name = 'wrong'),
+			(s) => (s.digest.sha512 = '00'),
+			(_, w) => (w.path = 'other'),
+			(_, w) => (w.repository = 'other'),
+			(_, w) => (w.ref = 'other'),
+			(_, w, d) => (d.digest.gitCommit = 'wrong'),
+		])
+			assert.throws(() => check(mutate), { code: 'ERR_ASSERTION' });
+	});
+}
 test('batch rechecks approval age and registry state between writes', async () => {
 	for (const fault of ['expired', 'concurrent']) {
 		const f = batchFixture();
@@ -577,6 +560,7 @@ for (const bridge of ['no', 'yes']) {
 				f.write,
 				undefined,
 				(p) => receipts.push(p.name),
+				bridge,
 			);
 		f.approval.targets = names.toReversed();
 		await assert.rejects(run(), /ordered/);
@@ -595,7 +579,7 @@ for (const bridge of ['no', 'yes']) {
 			assert.equal(f.state[name]['dist-tags'].latest, f.grants[name].previousLatest);
 			f.grants[name].previousTags.next = expected;
 		}
-		await assert.rejects(run());
+		await assert.rejects(run(), /Missing smoke evidence/);
 		assert.deepEqual(f.calls, []);
 		for (const g of Object.values(f.grants)) g.smokePassed = true;
 		const last = f.state[names.at(-1)].versions[packageVersion(names.at(-1))].dist;
@@ -609,3 +593,39 @@ for (const bridge of ['no', 'yes']) {
 			assert.equal(f.state[name]['dist-tags'].latest, packageVersion(name));
 	});
 }
+
+test('resume only the bridge after reviewing all seven scoped receipts', async () => {
+	const f = fixture();
+	f.approval.targets = packages('yes');
+	const run = (bridge, checkpoint) =>
+		release(
+			f.plan,
+			f.approval,
+			'next',
+			(name) => f.state[name],
+			f.write,
+			undefined,
+			checkpoint,
+			bridge,
+		);
+	const checked = [];
+	const receipt = (p) => checked.push(p.name);
+	await assert.rejects(run('no', receipt), /Unexpected batch plan/);
+	assert.deepEqual(f.calls, []);
+	await assert.rejects(
+		run('yes', (p) => {
+			if (p.name === '@csp-plugins/cli') throw new Error('interrupted');
+		}),
+		/interrupted/,
+	);
+	assert.deepEqual(f.calls, packages());
+	f.approval.targets = ['csp-typed-directives'];
+	for (const name of packages()) f.grants[name].previousTags.next = version;
+	await assert.rejects(run('yes', receipt), /preceding receipt/);
+	assert.deepEqual(f.calls, packages());
+	for (const name of packages()) f.grants[name].receiptVerified = true;
+	await run('yes', receipt);
+	assert.deepEqual(checked, packages('yes'));
+	assert.deepEqual(f.calls, packages('yes'));
+	assert.equal(f.state['csp-typed-directives']['dist-tags'].next, '2.0.0');
+});

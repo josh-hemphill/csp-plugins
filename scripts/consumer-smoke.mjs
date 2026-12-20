@@ -12,8 +12,8 @@ import { audit, packages, version } from './release.mjs';
 
 const dir = resolve(process.argv[2]);
 const bridge = process.env.APPROVE_TYPED_BRIDGE;
-const expectedVersion = process.argv[3] ?? version;
-const artifacts = audit(dir, packages(bridge), expectedVersion);
+assert.equal(process.argv.length, 3, 'Expected only the artifact directory');
+const artifacts = audit(dir, packages(bridge));
 const exec = promisify(execFile);
 const manifests = new Map();
 const tarballs = new Map();
@@ -61,7 +61,7 @@ try {
 				JSON.stringify({
 					private: true,
 					dependencies: {
-						'@csp-plugins/unplugin': expectedVersion,
+						'@csp-plugins/unplugin': version,
 						[host]: range,
 						'@types/node': '24.13.4',
 					},

@@ -22,7 +22,7 @@ Use npm 11.21.0. Set APPROVE_TYPED_BRIDGE=yes for both commands to include the b
 
 ## Release scope
 
-Run verify from main with **typed-bridge** enabled for the eight-package candidate. Set `export APPROVE_TYPED_BRIDGE=yes` before local packing, testing and drafting. Without this opt-in the plan contains only the seven scoped packages. Use the same selection for every stage. All eight names already exist. Do not run the first-name bootstrap. Verify npm ownership, available versions and the previous tags on each name, especially the standalone project moving to this repository. Check for conflicting automation before switching trust.
+Run verify from main with **typed-bridge** enabled for the eight-package candidate. Set `export APPROVE_TYPED_BRIDGE=yes` before local packing, testing and drafting. Without this opt-in the plan contains only the seven scoped packages. Use the same selection for every stage. All eight names already exist. Verify npm ownership, available versions and the previous tags on each name, especially the standalone project moving to this repository. Check for conflicting automation before switching trust.
 
 The seven scoped versions are 2.1.0. The final entry is `csp-typed-directives@2.0.0`, an ESM bridge pinned to `@csp-plugins/typed-directives@2.1.0`. Promotion changes the bare default from 1.2.0. Confirm approval for that major upgrade and keep CommonJS users on v1. Leave vite-plugin-csp untouched.
 
@@ -68,18 +68,19 @@ The default dispatch advances one target. Enable batch for grouped releases. Sel
 
 Review the run ID, attempt, SHA, complete manifest, all grants and all registry tags before approving the protected job. The approval uses an ordered targets array in place of target. It must list every pending name in dependency order, with no duplicates or omissions. Set receiptVerified only for already completed entries after checking their receipts. The workflow checks both default and exact installations and runs npm audit signatures on the exact install. It checks the signed subject, archive digest, repository, workflow, main ref and commit. A failed check stops the job before the next write.
 
-Use a fresh reviewed-packages artifact and the actual run identity for each command. Use the reviewed-packages artifact from the matching run and a clean checkout of its commit. Set `stable` to the extracted archive directory. Set `runId` and `attempt` for each dispatch. Keep draft files outside the checkout and the archive directory.
+For each dispatch, use a clean checkout of its commit and extract its reviewed-packages artifact into a fresh directory. Set `stable` to that directory and `runId` and `attempt` to the matching GitHub run values. Create a private draft directory outside the checkout and artifacts. Keep it for both stages and retain the reviewed records for recovery.
 
 ```bash
 export APPROVE_TYPED_BRIDGE=yes
+drafts=$(mktemp -d) || exit 1
 names=(@csp-plugins/{typed-directives,core,adapters,basic-fscache,shared,unplugin,cli} csp-typed-directives)
-node scripts/bootstrap.mjs draft "$stable" next "$runId" "$attempt" --batch "${names[@]}" > "$stable/../next.json"
+node scripts/approval-draft.mjs "$stable" next "$runId" "$attempt" --batch "${names[@]}" > "$drafts/next.json"
 ```
 
-All grants start disabled. Keep previousTags and previousLatest from the reviewed baseline for recovery. After publication verify next, unchanged latest, archive integrity, signatures, provenance and installs. Test the CLI preview with TypeScript and both bridge export paths. For the separate promotion dispatch refresh the artifact, run ID and attempt and compare all digests to the publication receipts.
+All grants start disabled. Keep previousTags and previousLatest from the reviewed baseline for recovery. After publication verify next, unchanged latest, archive integrity, signatures, provenance and installs. Test the CLI preview with TypeScript and both bridge export paths. For the separate promotion dispatch, refresh `stable`, `runId` and `attempt`. Compare all digests to the publication receipts. Use the same shell or restore `drafts`, `names` and the bridge selection.
 
 ```bash
-node scripts/bootstrap.mjs draft "$stable" promote "$runId" "$attempt" --batch "${names[@]}" > "$stable/../promote.json"
+node scripts/approval-draft.mjs "$stable" promote "$runId" "$attempt" --batch "${names[@]}" > "$drafts/promote.json"
 ```
 
 For promotion confirm smokePassed, provenanceRepository and provenanceSha against the reviewed main commit. Every archive in this release must match that commit. A batch is sequential and can finish partially. After an interruption, reconcile the registry and review every completed receipt. Start a new run on the same commit with fresh evidence and list only the remaining packages. For example, if only the bridge remains, replace the array expansion with `csp-typed-directives` and mark the seven reviewed receipts verified. Never replay an old approval. Keep recovery single-target.

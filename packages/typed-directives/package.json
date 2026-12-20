@@ -1,7 +1,7 @@
 {
 	"name": "@csp-plugins/typed-directives",
 	"version": "2.1.0",
-	"description": "Provides type information for all CSP directives and related headers' directives; as well as a basic utility funtion that helps convert the typed properties to the header content's policy string.",
+	"description": "Provides type information for all CSP directives and related headers' directives; as well as a basic utility function that helps convert the typed properties to the header content's policy string.",
 	"keywords": [
 		"CSP",
 		"CSPs",

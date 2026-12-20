@@ -9,13 +9,16 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
+import workspace from '../package.json' with { type: 'json' };
+import bridgeManifest from '../packages/csp-typed-directives/package.json' with { type: 'json' };
+
 const run = (cmd, args, cwd) =>
 	execFileSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).trim();
 const registry = 'https://registry.npmjs.org';
-export const version = '2.1.0';
+export const version = workspace.version;
 export const bridgeName = 'csp-typed-directives';
-export function packageVersion(name, scopedVersion = version) {
-	return name === bridgeName ? '2.0.0' : scopedVersion;
+export function packageVersion(name) {
+	return name === bridgeName ? bridgeManifest.version : version;
 }
 
 export function packages(bridge = 'no') {
@@ -33,8 +36,8 @@ export function packages(bridge = 'no') {
 	return names;
 }
 // Both entry points first audit the archive set against the explicit workflow flag.
-export function checkBatch(plan, targets) {
-	const ordered = packages(plan.packages.at(-1)?.name === bridgeName ? 'yes' : 'no');
+export function checkBatch(plan, targets, bridge) {
+	const ordered = packages(bridge);
 	assert.deepEqual(
 		plan.packages.map((p) => p.name),
 		ordered,
@@ -46,7 +49,7 @@ export function checkBatch(plan, targets) {
 const integrity = (file) =>
 	'sha512-' + createHash('sha512').update(readFileSync(file)).digest('base64');
 
-export function audit(dir, names, expectedVersion = version) {
+export function audit(dir, names) {
 	const files = readdirSync(dir).filter((f) => f.endsWith('.tgz'));
 	assert.equal(files.length, names.length, 'Archive count');
 	const seen = new Map();
@@ -67,7 +70,7 @@ export function audit(dir, names, expectedVersion = version) {
 			names.includes(m.name) &&
 				!seen.has(m.name) &&
 				!m.private &&
-				m.version === packageVersion(m.name, expectedVersion) &&
+				m.version === packageVersion(m.name) &&
 				m.publishConfig?.access === 'public',
 			'Unexpected package ' + m.name,
 		);
@@ -75,7 +78,7 @@ export function audit(dir, names, expectedVersion = version) {
 		if (m.name === bridgeName)
 			assert.deepEqual(
 				m.dependencies,
-				{ '@csp-plugins/typed-directives': expectedVersion },
+				{ '@csp-plugins/typed-directives': version },
 				'Unexpected bridge dependency',
 			);
 		for (const [name, range] of Object.entries(m.dependencies ?? {})) {
@@ -83,7 +86,7 @@ export function audit(dir, names, expectedVersion = version) {
 				assert(
 					names.includes(name) &&
 						names.indexOf(name) < names.indexOf(m.name) &&
-						range === expectedVersion,
+						range === version,
 					'Broken dependency ' + name,
 				);
 		}
@@ -115,33 +118,6 @@ export function audit(dir, names, expectedVersion = version) {
 	return names.map((n) => seen.get(n));
 }
 
-// This immutable version was published before the release workflow was repaired.
-// https://github.com/josh-hemphill/csp-plugins/actions/runs/50595520595
-const priorReleases = [
-	{
-		name: '@csp-plugins/typed-directives',
-		version: '2.0.0',
-		integrity:
-			'sha512-O5n6Zmtj9cRdv0Pqm0Kiu0G7j6zU2JoOpR77kplsnMfaaQS39Mu3gkw0Is7bIYSr2s+SXMEReNfLLdLFJnzHqg==',
-		sha: '8a2f9f9fcb91fd4142debcd8a3ef86c7f2935e23',
-	},
-	{
-		// https://github.com/josh-hemphill/csp-plugins/actions/runs/50597532160
-		name: '@csp-plugins/core',
-		version: '2.0.0',
-		integrity:
-			'sha512-zd34Zrsg20AXWdfwPk9SwZpwqQNfpvhu7r76ku9T7HXYDqyCiNAoXySuYMsqFoySAyK2I3LsAZRnvaTH6JxTAw==',
-		sha: '96366944e17b28ab7914f1eaf9aec8a0eb5d5d96',
-	},
-];
-
-function sourceSha(p, sha) {
-	const prior = priorReleases.find((item) => item.name === p.name && item.version === p.version);
-	if (!prior) return sha;
-	assert.equal(p.integrity, prior.integrity, 'Unexpected initial release digest');
-	return prior.sha;
-}
-
 export async function alreadyPublished(p, read = metadata) {
 	const state = await read(p.name, true);
 	if (state === null) return false;
@@ -152,8 +128,7 @@ export async function alreadyPublished(p, read = metadata) {
 	if (!Object.hasOwn(state.versions, p.version)) return false;
 	const dist = state.versions[p.version]?.dist;
 	assert.equal(dist?.integrity, p.integrity, 'Published archive mismatch: ' + p.name);
-	if (p.version === packageVersion(p.name))
-		assert(dist.attestations?.provenance, 'Missing provenance ' + p.name);
+	assert(dist.attestations?.provenance, 'Missing provenance ' + p.name);
 	return true;
 }
 
@@ -200,8 +175,8 @@ export function preflight(plan, approval, action, now = Date.now()) {
 			);
 		}
 		if (action === 'promote') {
-			assert.equal(grant.smokePassed, true);
-			assert.equal(grant.provenanceSha, sourceSha(p, plan.sha));
+			assert.equal(grant.smokePassed, true, 'Missing smoke evidence for ' + p.name);
+			assert.equal(grant.provenanceSha, plan.sha);
 			assert.equal(grant.provenanceRepository, approval.repository);
 		}
 	}
@@ -245,10 +220,9 @@ export function verifyStatement(p, sha, report) {
 		repository: repo,
 		path: '.github/workflows/release.yml',
 	});
-	const commit = sourceSha(p, sha);
 	assert(
 		def.resolvedDependencies.some(
-			(d) => d.uri === 'git+' + repo + '@refs/heads/main' && d.digest.gitCommit === commit,
+			(d) => d.uri === 'git+' + repo + '@refs/heads/main' && d.digest.gitCommit === sha,
 		),
 		'Wrong provenance commit',
 	);
@@ -299,7 +273,16 @@ export function confirmRegistry(p, state, execute = execFileSync, batchSha) {
 		}
 	}
 }
-export async function release(plan, approval, action, read, write, pause = delay, checkpoint) {
+export async function release(
+	plan,
+	approval,
+	action,
+	read,
+	write,
+	pause = delay,
+	checkpoint,
+	bridge = 'no',
+) {
 	preflight(plan, approval, action);
 	const batch = approval.targets !== undefined;
 	if (batch) {
@@ -307,7 +290,7 @@ export async function release(plan, approval, action, read, write, pause = delay
 			checkpoint && action !== 'recover' && approval.target === undefined,
 			'Invalid batch mode',
 		);
-		checkBatch(plan, approval.targets);
+		checkBatch(plan, approval.targets, bridge);
 	}
 	if (action === 'recover') {
 		const p = plan.packages.find((item) => item.name === approval.target);
@@ -492,6 +475,7 @@ async function main() {
 		},
 		delay,
 		(p, state) => confirmRegistry(p, state, execFileSync, batch ? sha : undefined),
+		process.env.APPROVE_TYPED_BRIDGE,
 	);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
