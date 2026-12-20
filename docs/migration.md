@@ -1,10 +1,14 @@
 # Moving to the CSP Plugins monorepo
 
-The scoped 2.0.0 packages are on npm. Start on a branch with a committed config, package manifest and lockfile. Save the current production build and response headers for comparison. Use Node.js 22.13+ and ESM. Upgrade each direct dependency separately. Avoid dependency overrides that would force v2 into legacy tools.
+The seven scoped packages are available at 2.1.0. New development targets these packages. We plan npm deprecation warnings for `vite-plugin-csp@1.x` and `csp-typed-directives@1.x` only. Existing versions remain installable. The `csp-typed-directives@2.0.0` bridge is outside that plan.
+
+Run `npm ls vite-plugin-csp csp-typed-directives` to identify direct and transitive dependencies. The old Vite plugin itself depends on typed directives 1.x, so both may appear even if you only installed the plugin. For a transitive dependency, upgrade the parent package when it supports the new API.
+
+Start on a branch with a committed config, package manifest and lockfile. Save the current production build and response headers for comparison. Use Node.js 22.13+ and ESM. Upgrade each direct dependency separately. Avoid dependency overrides that would force v2 into legacy tools.
 
 ## Typed directives
 
-For direct users of `csp-typed-directives`, run `npm install @csp-plugins/typed-directives@2`. Replace the package name in imports, preserving the `/csp.types` subpath for type imports. Keep CommonJS consumers on `csp-typed-directives@1.2.0` until they switch to ESM. Once the bridge is published, ESM users who need to keep the bare import can run `npm install csp-typed-directives@2.0.0`. It re-exports the scoped 2.1.0 implementation. Prefer the scoped package for new code.
+For direct users of `csp-typed-directives`, run `npm install @csp-plugins/typed-directives@2`. Replace the package name in imports, preserving the `/csp.types` subpath for type imports. Keep CommonJS consumers on `csp-typed-directives@1.2.0` until they switch to ESM. ESM users who need to keep the bare import can run `npm install csp-typed-directives@2.0.0`. It re-exports the scoped 2.1.0 implementation. Keep the bare dependency installed while using the bridge. Prefer the scoped package for new code.
 
 ```ts
 import { CspDirectives } from '@csp-plugins/typed-directives';
@@ -23,7 +27,7 @@ Send nonempty headers on the response. Use `getMetaPolicy()` only for the enforc
 
 Use bare tokens such as `self` in the API. The CLI accepts legacy quoted source keywords. Unlike 1.1.10, 1.2.0 already serializes report-only values independently and supports inline speculation rules and WebAssembly keywords. Both behaviors carry forward. Explicit fenced frame policies are experimental, use HTTPS and check browser support. Browsers may remove this feature. The fallback chain runs through frame, child and default sources.
 
-## Migrating vite-plugin-csp 1.1.2
+## Migrating vite-plugin-csp 1.x
 
 Use Vite 8 and Node 22.13 or newer. The v1 default includes inline attribute hashes and permissive script sources. The static Vite plugin hashes final script and style content and uses separate HTTP output. These defaults differ. There is no drop-in Vite bridge. Keep v1 for configurations relying on attribute hashing, plugin callbacks or CommonJS until manually migrated.
 
@@ -42,15 +46,17 @@ export default {
 };
 ```
 
-Install `npm install -D vite@8 @csp-plugins/unplugin@2` after checking other plugins for Vite 8 compatibility. Replace the old import and plugin call together. The example above illustrates the new shape. Preserve your own policy.
+Preview your original config first if you want to use the CLI below. Run `npm install -D vite@8 @csp-plugins/unplugin@2` after checking other plugins for Vite 8 compatibility. Replace the old import and plugin call together. The example above illustrates the new shape. Preserve your own policy.
 
 ### Optional preview
 
-The npm CLI at 2.0.0 lacks the migration command. Once 2.1.0 is published, use the following command with the optional TypeScript peer.
+Run this from your project root against the original config. The migration command requires `@csp-plugins/cli@2.1.0` or later and TypeScript 5 or 6.
 
 ```sh
-npx --package=@csp-plugins/cli@2.1.0 --package=typescript@6 csp-cli migrate vite vite.config.ts
+npm exec --package=@csp-plugins/cli@2.1.0 --package=typescript@6 -- csp-cli migrate vite vite.config.ts
 ```
+
+If the command is missing, check `npm ls @csp-plugins/cli` for an older local installation and run the pinned command above in a clean directory with a copy of the config. If the preview refuses your config, use the example and mapping table for a manual migration. Keep the original policy until you have verified the replacement.
 
 For local testing the workspace already includes TypeScript. From the repository root, run `pnpm install --frozen-lockfile` and `pnpm build:all`, then preview your original config.
 
