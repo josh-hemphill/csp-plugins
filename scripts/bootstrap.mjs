@@ -13,6 +13,7 @@ import {
 	alreadyPublished,
 	audit,
 	confirmRegistry,
+	checkBatch,
 	metadata,
 	packages,
 	version,
@@ -231,11 +232,7 @@ export async function draft(plan, read, action, runId, runAttempt, target, ...mo
 	const batch = target === '--batch';
 	if (batch) {
 		assert(action !== 'recover' && more.length > 0, 'Invalid batch');
-		assert.deepEqual(
-			plan.packages.map((p) => p.name),
-			names,
-		);
-		assert.deepEqual(more, names.slice(-more.length));
+		checkBatch(plan, more);
 	} else assert(!more.length && plan.packages.some((p) => p.name === target));
 	const grants = {};
 	for (const p of plan.packages) {

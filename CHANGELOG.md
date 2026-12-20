@@ -1,11 +1,17 @@
 # Changelog
 
+## v2.1.0 candidate
+
+- The seven scoped packages move together to 2.1.0. The CLI adds a preview-only Vite migration command with an optional TypeScript 5 or 6 peer.
+- The separately versioned `csp-typed-directives@2.0.0` bridge re-exports the scoped ESM implementation and type subpath. CommonJS consumers should stay on 1.2.0.
+- Follow the [migration guide](docs/migration.md) before switching CSP defaults. There is no Vite compatibility release or automatic deprecation.
+
 ## v2.0.0
 
 The CSP Plugins workspace replaces the standalone `vite-plugin-csp` source
 with build plugins, a post-build CLI, and typed CSP utilities. This GitHub
 source release requires Node.js 22.13+ and pnpm 12.4.1 to build.
-The workspace packages remain unpublished to npm and JSR.
+The seven scoped packages subsequently shipped on npm.
 
   - **Vite 8** generates a CSP meta tag and HTTP header values for each static
   page. Policies use deterministic inline hashes, and local integrity checks

@@ -9,7 +9,7 @@ options.
 
 Install with `npm install -D @csp-plugins/cli@2` and run `npx csp-cli dist`.
 
-Use `./migrate` to process a directory named `migrate`, since the bare name selects a subcommand.
+In 2.1.0 use `./migrate` to process a directory named `migrate`, since the bare name selects a subcommand.
 
 ## Build from source
 
@@ -24,7 +24,7 @@ node /path/to/csp-plugins/packages/cli/dist/cli.mjs dist --no-html --emit vercel
 
 ## Preview a Vite migration
 
-The workspace build adds `csp-cli migrate vite path/to/vite.config.ts`. This command is absent from npm version 2.0.0. Only migration needs the optional TypeScript peer (5 or 6). The workspace includes it. For a packed build, install `npm install -D typescript@6` alongside the CLI. It prints the proposed config without running it or writing files. See the [migration guide](https://github.com/josh-hemphill/csp-plugins/blob/main/docs/migration.md) for supported inputs and verification.
+CLI 2.1.0 adds `csp-cli migrate vite path/to/vite.config.ts`. This command is absent from npm version 2.0.0. Only migration needs the optional TypeScript peer (5 or 6). The workspace includes it. For a packed build, install `npm install -D typescript@6` alongside the CLI. It prints the proposed config without running it or writing files. See the [migration guide](https://github.com/josh-hemphill/csp-plugins/blob/main/docs/migration.md) for supported inputs and verification.
 
 ## Options
 

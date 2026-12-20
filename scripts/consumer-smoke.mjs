@@ -124,13 +124,18 @@ try {
 					name: 'smoke',
 					private: true,
 					type: 'module',
-					dependencies: { ...dependencies, vite: '8.3.7', '@types/node': '24.13.4' },
+					dependencies: {
+						...dependencies,
+						vite: '8.3.7',
+						typescript: '6.0.3',
+						'@types/node': '24.13.4',
+					},
 				}),
 			);
 			await run(client, 'install', '--ignore-scripts', '--registry=' + url);
 			const imports = [];
 			for (const [name, m] of manifests) {
-				for (const path of Object.keys(m.versions[expectedVersion].exports)) {
+				for (const path of Object.keys(m.versions[dependencies[name]].exports)) {
 					const spec = name + path.slice(1);
 					await run(
 						process.execPath,
@@ -177,6 +182,13 @@ try {
 			}
 			const cli = join(cwd, 'node_modules/.bin/csp-cli');
 			await run(cli, '--help');
+			await exec(process.execPath, ['--test', resolve('scripts/migration-cli.test.mjs')], {
+				cwd,
+				env: {
+					...process.env,
+					CSP_TEST_CLI: join(cwd, 'node_modules/@csp-plugins/cli/dist/cli.mjs'),
+				},
+			});
 			await writeFile(
 				join(cwd, 'index.html'),
 				'<html><head><script>window.ready=true</script></head></html>',

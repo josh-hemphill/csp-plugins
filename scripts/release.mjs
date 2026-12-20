@@ -12,7 +12,12 @@ import { pathToFileURL } from 'node:url';
 const run = (cmd, args, cwd) =>
 	execFileSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).trim();
 const registry = 'https://registry.npmjs.org';
-export const version = '2.0.0';
+export const version = '2.1.0';
+export const bridgeName = 'csp-typed-directives';
+export function packageVersion(name, scopedVersion = version) {
+	return name === bridgeName ? '2.0.0' : scopedVersion;
+}
+
 export function packages(bridge = 'no') {
 	assert(['yes', 'no'].includes(bridge), 'Invalid typed bridge flag');
 	const names = [
@@ -24,8 +29,19 @@ export function packages(bridge = 'no') {
 		'unplugin',
 		'cli',
 	].map((n) => '@csp-plugins/' + n);
-	if (bridge === 'yes') names.push('csp-typed-directives');
+	if (bridge === 'yes') names.push(bridgeName);
 	return names;
+}
+// Both entry points first audit the archive set against the explicit workflow flag.
+export function checkBatch(plan, targets) {
+	const ordered = packages(plan.packages.at(-1)?.name === bridgeName ? 'yes' : 'no');
+	assert.deepEqual(
+		plan.packages.map((p) => p.name),
+		ordered,
+		'Unexpected batch plan',
+	);
+	assert(Array.isArray(targets) && targets.length > 0, 'Empty batch');
+	assert.deepEqual(targets, ordered.slice(-targets.length), 'Expected ordered remaining packages');
 }
 const integrity = (file) =>
 	'sha512-' + createHash('sha512').update(readFileSync(file)).digest('base64');
@@ -51,11 +67,17 @@ export function audit(dir, names, expectedVersion = version) {
 			names.includes(m.name) &&
 				!seen.has(m.name) &&
 				!m.private &&
-				m.version === expectedVersion &&
+				m.version === packageVersion(m.name, expectedVersion) &&
 				m.publishConfig?.access === 'public',
 			'Unexpected package ' + m.name,
 		);
 		assert.equal(m.repository.url, 'git+https://github.com/josh-hemphill/csp-plugins.git');
+		if (m.name === bridgeName)
+			assert.deepEqual(
+				m.dependencies,
+				{ '@csp-plugins/typed-directives': expectedVersion },
+				'Unexpected bridge dependency',
+			);
 		for (const [name, range] of Object.entries(m.dependencies ?? {})) {
 			if (name.startsWith('@csp-plugins/'))
 				assert(
@@ -85,7 +107,7 @@ export function audit(dir, names, expectedVersion = version) {
 		}
 		seen.set(m.name, {
 			name: m.name,
-			version: expectedVersion,
+			version: m.version,
 			file,
 			integrity: integrity(path),
 		});
@@ -130,7 +152,8 @@ export async function alreadyPublished(p, read = metadata) {
 	if (!Object.hasOwn(state.versions, p.version)) return false;
 	const dist = state.versions[p.version]?.dist;
 	assert.equal(dist?.integrity, p.integrity, 'Published archive mismatch: ' + p.name);
-	if (p.version === version) assert(dist.attestations?.provenance, 'Missing provenance ' + p.name);
+	if (p.version === packageVersion(p.name))
+		assert(dist.attestations?.provenance, 'Missing provenance ' + p.name);
 	return true;
 }
 
@@ -284,17 +307,7 @@ export async function release(plan, approval, action, read, write, pause = delay
 			checkpoint && action !== 'recover' && approval.target === undefined,
 			'Invalid batch mode',
 		);
-		assert.deepEqual(
-			plan.packages.map((p) => p.name),
-			packages(),
-			'Scoped batch only',
-		);
-		assert(Array.isArray(approval.targets) && approval.targets.length > 0, 'Empty batch');
-		assert.deepEqual(
-			approval.targets,
-			packages().slice(-approval.targets.length),
-			'Expected ordered remaining packages',
-		);
+		checkBatch(plan, approval.targets);
 	}
 	if (action === 'recover') {
 		const p = plan.packages.find((item) => item.name === approval.target);

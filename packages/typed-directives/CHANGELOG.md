@@ -1,4 +1,8 @@
-## 2.0.0 candidate
+## 2.1.0 candidate
+
+Synchronized scoped release. The optional unscoped 2.0.0 bridge re-exports this exact version.
+
+## 2.0.0
 
 Carries forward the standalone [1.2.0 migration work](https://github.com/josh-hemphill/csp-typed-directives/pull/18), including separate report-only serialization and script keywords.
 

@@ -8,7 +8,7 @@ on:
         options: [verify, next, promote, recover]
         default: verify
       batch:
-        description: Approve the explicitly listed remaining scoped packages together (next or promote only)
+        description: Approve the explicitly listed remaining selected packages together (next or promote only)
         type: boolean
         default: false
       typed-bridge:
@@ -84,22 +84,11 @@ jobs:
           node scripts/release.mjs pack "$RUNNER_TEMP/artifacts"
           node scripts/pack-failure-smoke.mjs "$RUNNER_TEMP/artifacts"
           node scripts/consumer-smoke.mjs "$RUNNER_TEMP/artifacts"
-      - name: Rehearse first publication without credentials
-        if: inputs.operation == 'verify' && !inputs.typed-bridge
-        run: node scripts/bootstrap.mjs prepare "$RUNNER_TEMP/artifacts" "$RUNNER_TEMP/bootstrap"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 22.13.0
           package-manager-cache: false
       - run: node scripts/consumer-smoke.mjs "$RUNNER_TEMP/artifacts"
-      - if: inputs.operation == 'verify' && !inputs.typed-bridge
-        run: node scripts/consumer-smoke.mjs "$RUNNER_TEMP/bootstrap" 2.0.0-rc.1
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: inputs.operation == 'verify' && !inputs.typed-bridge
-        with:
-          name: bootstrap-candidate
-          path: ${{ runner.temp }}/bootstrap
-          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: reviewed-packages

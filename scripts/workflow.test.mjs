@@ -50,7 +50,7 @@ test('archive audit rejects empty, swapped, duplicate and unresolved packages', 
 		assert.throws(() => audit(dir, ['a']), /Archive count/);
 		const manifest = {
 			name: 'a',
-			version: '2.0.0',
+			version: '2.1.0',
 			publishConfig: { access: 'public' },
 			repository: { url: 'git+https://github.com/josh-hemphill/csp-plugins.git' },
 			main: 'README.md',
@@ -78,4 +78,15 @@ test('archive audit rejects empty, swapped, duplicate and unresolved packages', 
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
+});
+
+test('routine release requires bridge opt-in and never prepares a bootstrap', () => {
+	const yaml = readFileSync('.github/workflows/release.yml', 'utf8');
+	assert.match(yaml, /typed-bridge:[^]*?type: boolean\s+default: false/);
+	assert.match(yaml, /APPROVE_TYPED_BRIDGE: .*inputs.typed-bridge && 'yes' \|\| 'no'/);
+	assert.doesNotMatch(yaml, /bootstrap/);
+	assert.match(
+		yaml,
+		/inputs.operation != 'verify' && github.ref == 'refs\/heads\/main' && github.ref_protected/,
+	);
 });

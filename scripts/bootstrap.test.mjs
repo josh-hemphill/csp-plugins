@@ -192,3 +192,23 @@ test('explicit batch drafts list only the ordered remaining names and grant noth
 	await assert.rejects(make(packages().toReversed()));
 	await assert.rejects(make(packages(), 'recover'));
 });
+
+test('bridge drafts include both version lines and require the complete pending suffix', async () => {
+	const names = packages('yes');
+	const candidate = {
+		sha: plan.sha,
+		packages: names.map((name) => ({
+			name,
+			version: name === 'csp-typed-directives' ? '2.0.0' : '2.1.0',
+			integrity: name,
+		})),
+	};
+	const make = (...targets) =>
+		draft(candidate, async () => null, 'next', '12', '1', '--batch', ...targets);
+	await assert.rejects(make(...packages()));
+	const record = await make(...names);
+	assert.deepEqual(record.targets, names);
+	assert.equal(record.packages['csp-typed-directives'].directPublish, false);
+	assert.equal(record.packages['csp-typed-directives'].distTag, false);
+	assert.deepEqual((await make(names.at(-1))).targets, ['csp-typed-directives']);
+});

@@ -1,6 +1,6 @@
 {
 	"name": "@csp-plugins/shared",
-	"version": "2.0.0",
+	"version": "2.1.0",
 	"description": "Static CSP manifest and asset helpers",
 	"homepage": "https://github.com/josh-hemphill/csp-plugins/tree/main/packages/shared#readme",
 	"bugs": {
